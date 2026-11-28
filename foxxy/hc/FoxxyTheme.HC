@@ -30,10 +30,10 @@ U0 FoxxySet(I64 idx,I64 r,I64 g,I64 b)
 U0 FoxxyPalette()
 {
   FoxxySet(BLACK,   0x14,0x16,0x1A);      // window body, charcoal
-  FoxxySet(DKBLUE,  0x0B,0x0D,0x10);      // desktop, almost black
-  FoxxySet(DKGREEN, 0x10,0x12,0x16);      // desktop gradient
-  FoxxySet(DKCYAN,  0x33,0x38,0x3F);      // borders
-  FoxxySet(DKRED,   0x5A,0x1A,0x1A);
+  FoxxySet(LTBLUE,  0x0B,0x0D,0x10);      // desktop, almost black
+  FoxxySet(LTGREEN, 0x10,0x12,0x16);      // desktop gradient
+  FoxxySet(LTCYAN,  0x33,0x38,0x3F);      // borders
+  FoxxySet(LTPURPLE,0x4A,0x2A,0x5E);      // purple, lifted
   FoxxySet(PURPLE,  0x2A,0x1A,0x3A);
   FoxxySet(BROWN,   0xC0,0x70,0x20);      // amber, dim
   FoxxySet(LTGRAY,  0x8A,0x91,0x9C);

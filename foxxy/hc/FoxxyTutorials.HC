@@ -95,10 +95,10 @@ public U0 FoxPfTutorialText()
   DocPrint(d,"  createwindow name:show w:640 h:480\n    inside:show image=photo src:cat.png\n      at:0,0\n      size:640,480\n\nsrc: is the file. Put it in the same folder as your .pfox and it will just work.");
   DocPrint(d,"\n");
   DocPrint(d,"$FG,4$a film$FG$\n");
-  DocPrint(d,"  inside:show video=clip src:film.avi\n    at:0,0\n    size:640,360\n\nA video widget has playing, paused and stopped states. Click it to pause. It starts playing when its window is shown.");
+  DocPrint(d,"  inside:show video=clip src:film.avi\n    at:0,0\n    size:640,360\n\nBe clear about what this is today: the video widget draws a titled frame with the file name in it, and tells you the file it would play. A decoder is a separate piece of work and is not claimed here. Everything around it -- the window, the layout, the buttons, the dialog -- is real.");
   DocPrint(d,"\n");
   DocPrint(d,"$FG,4$a spinning shape$FG$\n");
-  DocPrint(d,"  inside:show 3d=spinner\n    at:20,380\n    size:200,90\n\n3d makes a shape that turns. You get a cube by default; give it a src: and it loads a model.\n\nfoxxyOS draws 3d itself -- there is no graphics card driver to install and no library to find. That is the whole reason the language can stay this small.");
+  DocPrint(d,"  inside:show 3d=spinner\n    at:20,380\n    size:200,90\n\nSame honesty as the film: today this is a frame labelled 3d with the shape you asked for. TempleOS does have a real 3d engine -- it draws all of AfterEgypt -- and connecting a widget to it is the next piece, not something this version pretends to do.\n\nThe reason it is a separate piece: TempleOS draws 3d itself, so there is no driver to install, but a 3d view also needs its own task and its own redraw loop per frame.");
   DocPrint(d,"\n");
   DocPrint(d,"$FG,4$a player, start to finish$FG$\n");
   DocPrint(d,"  createwindow name:player w:640 h:520 title:My Player\n    inside:player image=screen src:frame.png\n      at:0,0 size:640,400\n    inside:player button=next\n      at:20,420 size:120,32\n      text:Next\n      ifclick:custompopup\n        custompopupcontent:name = \"Next\"\n        custompopupcontent:insidetext = \"there is no next one.\"\n\nThat is a media player in nine lines, including its own dialog.");

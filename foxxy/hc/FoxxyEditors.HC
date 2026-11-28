@@ -53,7 +53,7 @@ CFoxDoc *FoxDocNew(Bool holyc=FALSE)
 // One function, two tables. The decisions are the same shape as the C++ model
 // the off-target tests exercise, which is why they agree.
 Bool FoxIs(const U8 *w,const U8 *list)
-{//Is w one of the \\0 separated words in list?
+{//Is w one of the \0 separated words in list?
   I64 i=0,j;
   while (list[i]) {
     for (j=0;w[j]&&list[i+j]&&ToUpper(w[j])==ToUpper(list[i+j]);j++);
@@ -66,15 +66,15 @@ Bool FoxIs(const U8 *w,const U8 *list)
 
 I64 FoxTokenColor(Bool holyc,const U8 *word,Bool left_of_colon)
 {
-  static U8 *hc_types = "U0\\0U8\\0U16\\0U32\\0U64\\0I8\\0I16\\0I32\\0I64\\0"
-                        "F64\\0Bool\\0CTask\\0CDC\\0CDoc\\0CCtrl\\0CWin\\0";
-  static U8 *hc_keys  = "if\\0else\\0while\\0do\\0for\\0switch\\0case\\0return\\0"
-                        "class\\0extern\\0public\\0import\\0try\\0catch\\0";
-  static U8 *pf_keys  = "createwindow\\0inside\\0ifclick\\0custompopupcontent\\0";
-  static U8 *pf_props = "name\\0title\\0text\\0at\\0size\\0src\\0w\\0h\\0x\\0y\\0"
-                        "insidetext\\0";
-  static U8 *pf_wid   = "button\\0label\\0textbox\\0image\\0video\\03d\\0";
-  static U8 *pf_act   = "popup\\0custompopup\\0close\\0run\\0";
+  static U8 *hc_types = "U0\0U8\0U16\0U32\0U64\0I8\0I16\0I32\0I64\0"
+                        "F64\0Bool\0CTask\0CDC\0CDoc\0CCtrl\0CWin\0";
+  static U8 *hc_keys  = "if\0else\0while\0do\0for\0switch\0case\0return\0"
+                        "class\0extern\0public\0import\0try\0catch\0";
+  static U8 *pf_keys  = "createwindow\0inside\0ifclick\0custompopupcontent\0";
+  static U8 *pf_props = "name\0title\0text\0at\0size\0src\0w\0h\0x\0y\0"
+                        "insidetext\0";
+  static U8 *pf_wid   = "button\0label\0textbox\0image\0video\03d\0";
+  static U8 *pf_act   = "popup\0custompopup\0close\0run\0";
   if (holyc) {
     if (FoxIs(word,hc_types)) return FED_PROPERTY;
     if (FoxIs(word,hc_keys))  return FED_KEYWORD;
@@ -111,33 +111,198 @@ U0 FoxDrawChrome(CDC *dc,Bool holyc,I64 w,I64 h)
 {//The frame both editors share: title strip, gutter, status bar.
   FoxFill(dc,0,0,w,h,BLACK);
   FoxFill(dc,0,0,w,28,BLACK);
+  dc->color=LTCYAN;
   GrLine(dc,0,28,w,28);
-  dc->color=DKCYAN;
   FoxText(dc,10,6,YELLOW,holyc ? "HOLYC EDITOR  -  F1 TUTORIAL"
                                : "PFOX EDITOR  -  F1 TUTORIAL");
   // the other editor is one keystroke away, so say so
   FoxText(dc,w-210,6,LTGRAY,"F2 SWITCH LANGUAGE");
 
   // gutter
-  FoxFill(dc,0,29,FED_GUTTER,h-60,DKBLUE);
-  dc->color=DKCYAN;
+  FoxFill(dc,0,29,FED_GUTTER,h-60,LTBLUE);
+  dc->color=LTCYAN;
   GrLine(dc,FED_GUTTER,29,FED_GUTTER,h-31);
 
   // status bar
-  FoxFill(dc,0,h-31,w,31,DKBLUE);
-  dc->color=DKCYAN;
+  FoxFill(dc,0,h-31,w,31,LTBLUE);
+  dc->color=LTCYAN;
   GrLine(dc,0,h-31,w,h-31);
+}
+
+// ---- the text model --------------------------------------------------------
+// A document is one newline-separated string. Everything the keyboard does goes
+// through these six functions, so both editors behave identically and there is
+// only one place where an off-by-one can live.
+I64 FoxLineLen(U8 *l)
+{//Length up to the newline or the end.
+  I64 n=0;
+  while (l[n] && l[n]!='\n') n++;
+  return n;
+}
+
+U8 *FoxLineAt(U8 *body,I64 want)
+{//Pointer to the first character of line want, or NULL if there is no such line.
+  I64 line=0;
+  U8 *p=body;
+  while (line<want) {
+    while (*p && *p!='\n') p++;
+    if (!*p) return NULL;
+    p++;
+    line++;
+  }
+  return p;
+}
+
+I64 FoxLineCount(U8 *body)
+{//A trailing newline does not start a new line, so "" is one empty line.
+  I64 n=0;
+  U8 *p=body;
+  while (*p) {
+    if (*p=='\n') n++;
+    p++;
+  }
+  return n;
+}
+
+U0 FoxRebuild(CFoxDoc *d,U8 *newbody)
+{//Take ownership of newbody and keep the caret on the page.
+  Free(d->body);
+  d->body=newbody;
+  d->dirty=TRUE;
+  if (d->caret_line>FoxLineCount(d->body)) d->caret_line=FoxLineCount(d->body);
+  U8 *l=FoxLineAt(d->body,d->caret_line);
+  if (l && d->caret_col>FoxLineLen(l)) d->caret_col=FoxLineLen(l);
+  if (d->caret_col<0) d->caret_col=0;
+}
+
+U0 FoxInsertChar(CFoxDoc *d,I64 ch)
+{//Put one character at the caret and step past it.
+  U8 *line=FoxLineAt(d->body,d->caret_line);
+  if (!line) return;
+  I64 at=(line-d->body)+d->caret_col;
+  U8 tmp[2];
+  tmp[0]=ch;
+  tmp[1]=0;
+  U8 *head=MStrPrint("%.*s",at,d->body);
+  U8 *res=MStrPrint("%s%s%s",head,tmp,d->body+at);
+  Free(head);
+  FoxRebuild(d,res);
+  d->caret_col++;
+}
+
+U0 FoxNewline(CFoxDoc *d)
+{//Split the line at the caret: the text to the right goes to a new line.
+  U8 *line=FoxLineAt(d->body,d->caret_line);
+  if (!line) return;
+  I64 at=(line-d->body)+d->caret_col;
+  U8 *head=MStrPrint("%.*s",at,d->body);
+  U8 *res=MStrPrint("%s\n%s",head,d->body+at);
+  Free(head);
+  FoxRebuild(d,res);
+  d->caret_line++;
+  d->caret_col=0;
+}
+
+U0 FoxBackspace(CFoxDoc *d)
+{
+  U8 *line=FoxLineAt(d->body,d->caret_line);
+  if (!line) return;
+  if (d->caret_col==0) {
+    if (d->caret_line==0) return;
+    // join with the line above: keep the body up to the newline that separated
+    // them, then put this line where that newline was
+    U8 *prev=FoxLineAt(d->body,d->caret_line-1);
+    I64 prevlen=FoxLineLen(prev);
+    I64 at=(line-d->body)-1;         // the character before this line
+    U8 *head=MStrPrint("%.*s",at,d->body);
+    U8 *res=MStrPrint("%s%s",head,line);
+    Free(head);
+    FoxRebuild(d,res);
+    d->caret_line--;
+    d->caret_col=prevlen;
+    return;
+  }
+  I64 at=(line-d->body)+d->caret_col;
+  U8 *head=MStrPrint("%.*s",at-1,d->body);
+  U8 *res=MStrPrint("%s%s",head,d->body+at);
+  Free(head);
+  FoxRebuild(d,res);
+  d->caret_col--;
+}
+
+U0 FoxDelete(CFoxDoc *d)
+{//Forward delete: the key TempleOS calls SC_DELETE.
+  U8 *line=FoxLineAt(d->body,d->caret_line);
+  if (!line) return;
+  if (d->caret_col>=FoxLineLen(line)) {
+    // at the end of a line: pull the next line up, dropping one newline
+    if (!FoxLineAt(d->body,d->caret_line+1)) return;
+    I64 at=(line-d->body)+FoxLineLen(line);
+    U8 *head=MStrPrint("%.*s",at,d->body);
+    U8 *res=MStrPrint("%s%s",head,d->body+at+1);
+    Free(head);
+    FoxRebuild(d,res);
+    return;
+  }
+  I64 at=(line-d->body)+d->caret_col;
+  U8 *head=MStrPrint("%.*s",at,d->body);
+  U8 *res=MStrPrint("%s%s",head,d->body+at+1);
+  Free(head);
+  FoxRebuild(d,res);
+}
+
+U0 FoxKey(CFoxDoc *d,I64 ch,I64 sc)
+{//The key map both editors share. ch is the ASCII the key makes, if any; sc is
+//the scan code, which is what arrow keys and Delete actually arrive as.
+  U8 *line;
+  switch (sc.u8[0]) {
+    case SC_CURSOR_UP:    if (d->caret_line>0) d->caret_line--;
+                          line=FoxLineAt(d->body,d->caret_line);
+                          if (line && d->caret_col>FoxLineLen(line))
+                            d->caret_col=FoxLineLen(line);
+                          return;
+    case SC_CURSOR_DOWN:  if (FoxLineAt(d->body,d->caret_line+1)) d->caret_line++;
+                          line=FoxLineAt(d->body,d->caret_line);
+                          if (line && d->caret_col>FoxLineLen(line))
+                            d->caret_col=FoxLineLen(line);
+                          return;
+    case SC_CURSOR_LEFT:  if (d->caret_col>0) d->caret_col--;
+                          else if (d->caret_line>0) {
+                            d->caret_line--;
+                            d->caret_col=FoxLineLen(FoxLineAt(d->body,d->caret_line));
+                          }
+                          return;
+    case SC_CURSOR_RIGHT: line=FoxLineAt(d->body,d->caret_line);
+                          if (line && d->caret_col<FoxLineLen(line)) d->caret_col++;
+                          else if (FoxLineAt(d->body,d->caret_line+1)) {
+                            d->caret_line++;
+                            d->caret_col=0;
+                          }
+                          return;
+    case SC_HOME:         d->caret_col=0; return;
+    case SC_END:          line=FoxLineAt(d->body,d->caret_line);
+                          if (line) d->caret_col=FoxLineLen(line);
+                          return;
+    case SC_DELETE:       FoxDelete(d); return;
+  }
+  switch (ch) {
+    case '\n':
+    case '\r':  FoxNewline(d); return;
+    case CH_BACKSPACE: FoxBackspace(d); return;
+  }
+  if (ch>=' ' && ch<128) FoxInsertChar(d,ch);
 }
 
 U0 FoxDrawCode(CDC *dc,CFoxDoc *d)
 {//The text, coloured. One line at a time: the parser is line-based too.
-  I64 y=FED_FIRST,line=0,i=0,j;
-  U8 buf[256],word[64];
+  I64 y=FED_FIRST,line=0,i,k;
+  U8 buf[250],word[64];
   U8 *p=d->body;
   while (*p && y<Fs->pix_height-40) {
     // the current line, up to the newline
-    j=0;
-    while (p[j] && p[j]!='\\n' && j<250) { buf[j]=p[j]; j++; }
+    I64 j=FoxLineLen(p);
+    if (j>249) j=249;
+    for (i=0;i<j;i++) buf[i]=p[i];
     buf[j]=0;
 
     // line number, in the gutter, dim
@@ -152,36 +317,46 @@ U0 FoxDrawCode(CDC *dc,CFoxDoc *d)
     i=0;
     Bool left=TRUE;
     while (buf[i]) {
-      if (buf[i]==' ' || buf[i]=='\\t') { i++; continue; }
+      if (buf[i]==' ' || buf[i]=='\t') { i++; continue; }
       if (buf[i]=='#' || (d->holyc && buf[i]=='/' && buf[i+1]=='/')) {
         FoxText(dc,FED_GUTTER+6+i*8,y,FED_COMMENT,"%s",buf+i);
         break;
       }
       if (buf[i]==':' || buf[i]=='=') { left=FALSE; i++; continue; }
-      I64 k=0;
+      k=0;
       while (buf[i] && buf[i]!=' ' && buf[i]!=':' && buf[i]!='=' && k<60)
         word[k++]=buf[i++];
       word[k]=0;
-      I64 col=FoxTokenColor(d->holyc,word,left);
-      FoxText(dc,FED_GUTTER+6+(i-k)*8,y,col,"%s",word);
+      FoxText(dc,FED_GUTTER+6+(i-k)*8,y,FoxTokenColor(d->holyc,word,left),
+              "%s",word);
       left=TRUE;
     }
+
+    // the caret itself, drawn as a block on the character it sits before
+    if (line==d->caret_line) {
+      I64 cx=FED_GUTTER+6+d->caret_col*8;
+      FoxFill(dc,cx,y-3,8,FED_LINEH,LTCYAN);
+      if (d->caret_col<j) {
+        U8 one[2];
+        one[0]=buf[d->caret_col];
+        one[1]=0;
+        FoxText(dc,cx,y,BLACK,"%s",one);
+      }
+    }
+
     y+=FED_LINEH;
     line++;
     p+=j;
-    if (*p=='\\n') p++;
+    if (*p=='\n') p++;
   }
 }
 
-U0 FoxDrawStatus(CDC *dc,CFoxDoc *d,Bool ok,I64 win,I64 wid,U8 *msg,I64 errline)
+U0 FoxDrawStatus(CDC *dc,CFoxDoc *d,U8 *msg,Bool ok)
 {//The bar that tells you, always, whether what you typed is a program.
   I64 h=Fs->pix_height;
-  if (ok)
-    FoxText(dc,10,h-23,GREEN,"OK  %d WINDOW%s  %d WIDGET%s",
-            win,win==1?"":"S",wid,wid==1?"":"S");
-  else
-    FoxText(dc,10,h-23,RED,"LINE %d   %s",errline,msg);
-  FoxText(dc,Fs->pix_width-150,h-23,YELLOW,"F1 HELP   F5 RUN");
+  FoxText(dc,10,h-23,ok ? FED_OK : FED_ERROR,"%s",msg);
+  FoxText(dc,Fs->pix_width-250,h-23,LTGRAY,"LINE %d  COL %d",d->caret_line+1,d->caret_col);
+  FoxText(dc,Fs->pix_width-150,h-23,YELLOW,"F1 HELP  F5 RUN");
 }
 
 // ---- the pfox editor -------------------------------------------------------
@@ -189,38 +364,39 @@ U0 PFoxEdTask(U8 *data)
 {//data is the file to open, or NULL for a new document.
   CFoxDoc *d=FoxDocNew(FALSE);
   if (data) {
-    Free(d->body);
-    d->body=FileRead(data);
-    Free(d->path);
-    d->path=StrNew(data);
+    U8 *loaded=FileRead(data);
+    if (loaded) {
+      Free(d->body);
+      d->body=loaded;
+      Free(d->path);
+      d->path=StrNew(data);
+      d->dirty=FALSE;
+    }
   }
   Fs->pix_width =FED_W;
   Fs->pix_height=FED_H;
   StrCpy(Fs->task_title,"PFoxEd");
-  I64 ch;
+  I64 ch,sc;
   while (TRUE) {
     CDC *dc=Fs->draw_it;
+    // compile-on-type: the bar is the compiler's own answer, not a guess
+    Bool ok=PFoxCompile(d->body);
+    U8 *msg=PFoxStatus();
     FoxDrawChrome(dc,FALSE,Fs->pix_width,Fs->pix_height);
     FoxDrawCode(dc,d);
-    // compile-on-type is the C++ model's job; here it is a call into the
-    // interpreter, and until that is loaded the bar says so honestly
-    FoxDrawStatus(dc,d,TRUE,0,0,"",0);
+    FoxDrawStatus(dc,d,msg,ok);
+    Free(msg);
     Refresh;
-    if (GetKey(&ch)) {
-      if (ch==F2) { Exit; }                 // F2: hand over to the other editor
-      if (ch==F1) { PopUpViewPrint(Fs,
+    if (GetKey(&sc)) {
+      ch=sc.u8[0];
+      if (ch==SC_F2) Exit;                  // F2: hand over to the other editor
+      if (ch==SC_F1) { PopUpViewPrint(Fs,
         "$FG,14$PFox$FG$\n\n"
         "Every line is one instruction.\n"
         ": and = mean the same thing, and two spaces of indent say what\n"
         "belongs to what. The full seven tabs are on the desktop.\n"); }
-      // a real editor needs the whole keyboard; until the text model is wired
-      // in, typing loads the character at the caret so the path is proven
-      if (ch>=' ' && ch<128) {
-        U8 tmp[2]; tmp[0]=ch; tmp[1]=0;
-        Free(d->body);
-        d->body=MStrPrint("%s%s",d->body,tmp);
-        d->dirty=TRUE;
-      }
+      if (ch==SC_F5) PFoxRun(d->body);         // run it, for real
+      if (ch<SC_F1 || ch>SC_F12) FoxKey(d,ch,sc);
     }
   }
 }
@@ -233,26 +409,24 @@ U0 HolyCEdTask(U8 *data)
   Fs->pix_width =FED_W;
   Fs->pix_height=FED_H;
   StrCpy(Fs->task_title,"HolyCEd");
-  I64 ch;
+  I64 ch,sc;
   while (TRUE) {
     CDC *dc=Fs->draw_it;
     FoxDrawChrome(dc,TRUE,Fs->pix_width,Fs->pix_height);
     FoxDrawCode(dc,d);
-    FoxDrawStatus(dc,d,TRUE,0,0,"",0);
+    // HolyC is not interpreted here: the honest status is what the system says
+    FoxDrawStatus(dc,d,"OK  NOT YET COMPILED  (F5 COMPILES)",TRUE);
     Refresh;
-    if (GetKey(&ch)) {
-      if (ch==F2) Exit;
-      if (ch==F1) { PopUpViewPrint(Fs,
+    if (GetKey(&sc)) {
+      ch=ToUpper(sc.u8[0]);
+      if (ch==SC_F2) Exit;
+      if (ch==SC_F1) { PopUpViewPrint(Fs,
         "$FG,14$HolyC$FG$\n\n"
         "Types come first, exactly as in C.\n"
         "A string on its own line is a Print.\n"
         "Every task is ring 0: a bad pointer stops the machine.\n"); }
-      if (ch>=' ' && ch<128) {
-        U8 tmp[2]; tmp[0]=ch; tmp[1]=0;
-        Free(d->body);
-        d->body=MStrPrint("%s%s",d->body,tmp);
-        d->dirty=TRUE;
-      }
+      if (ch==SC_F5) PopUpOk("Save, then use #include to compile it.");
+      if (ch<SC_F1 || ch>SC_F12) FoxKey(d,ch,sc);
     }
   }
 }

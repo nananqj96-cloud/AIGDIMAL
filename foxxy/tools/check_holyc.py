@@ -13,10 +13,17 @@ import json, os, re, pathlib, subprocess, sys, urllib.request
 root = pathlib.Path(__file__).resolve().parents[2]
 cache = pathlib.Path(os.environ.get("TMPDIR", "/tmp")) / "templeos_api.json"
 
+CACHE_V = 2   # bump when the shape of the cache changes
+
 def fetch_tree():
-    """Every public function name and every public global in TempleOS."""
+    """Every public function name, global and #define in TempleOS."""
     if cache.exists():
-        return json.loads(cache.read_text())
+        try:
+            data = json.loads(cache.read_text())
+        except Exception:
+            data = None
+        if data and data.get("v") == CACHE_V:
+            return data
     if subprocess.run(["true"]).returncode != 0:
         return None
     try:
@@ -27,7 +34,7 @@ def fetch_tree():
     except Exception:
         return None
 
-    funcs, globs = set(), set()
+    funcs, globs, defines = set(), set(), set()
     wanted = [t for t in tree if t["path"].endswith((".HC", ".HH"))]
     # only the files that define the API surface we use
     # Kernel + Adam is the whole API a program can call. The CD tree also holds
@@ -47,6 +54,8 @@ def fetch_tree():
             funcs.add(m.group(1))
         for m in re.finditer(r"^public\s+[\w *]+?\s+([A-Za-z_]\w*)\s*[\[=;,]", body, re.M):
             globs.add(m.group(1))
+        for m in re.finditer(r"^#define\s+([A-Za-z_]\w*)", body, re.M):
+            defines.add(m.group(1))
         # an extern may wrap its argument list onto the next line, so the name
         # is what matters, not the paren on the same line
         for m in re.finditer(r"^extern\s+[\w *]+?\s+\*?([A-Za-z_]\w*)\s*\(", body, re.M):
@@ -55,7 +64,8 @@ def fetch_tree():
         for m in re.finditer(r"^extern\s+[\w *]+?\s+\*?([A-Za-z_]\w*)\s*[;=(,]", body, re.M):
             funcs.add(m.group(1))
 
-    data = {"funcs": sorted(funcs), "globs": sorted(globs)}
+    data = {"v": CACHE_V, "funcs": sorted(funcs), "globs": sorted(globs),
+            "defines": sorted(defines)}
     cache.write_text(json.dumps(data))
     return data
 
@@ -65,6 +75,7 @@ if not api:
     sys.exit(0)
 
 funcs, globs = set(api["funcs"]), set(api["globs"])
+defines = set(api.get("defines", []))
 
 # HolyC keywords and anything defined inside our own sources
 builtin = {
@@ -73,10 +84,16 @@ builtin = {
     "catch","throw","lock","no_warn","import","interrupt","sub_switch","union",
     "lastclass","haser","argpop","offset","TRUE","FALSE","NULL","ON","OFF",
 }
-srcs = [f for f in sorted((root / "foxxy/hc").glob("*.HC"))
-        if not f.name.endswith("Tutorials.HC")]   # generated prose, not code
+all_srcs = sorted((root / "foxxy/hc").glob("*.HC"))
+
+# Our own classes are defined here, not in TempleOS, so their members are ours.
+own_classes = set(re.findall(
+    r"^(?:public\s+)?class\s+([A-Za-z_]\w*)",
+    "".join(f.read_text() for f in all_srcs), re.M))
+
+srcs = [f for f in all_srcs if not f.name.endswith("Tutorials.HC")]
 own = set()
-for f in srcs:
+for f in all_srcs:          # definitions count, even in the generated file
     body = f.read_text()
     own |= set(re.findall(r"^(?:public\s+)?U0\s+([A-Za-z_]\w*)\s*\(", body, re.M))
     own |= set(re.findall(r"^(?:public\s+)?(?:I64|U8|Bool|CBGR48|CTask)\s+\*?([A-Za-z_]\w*)\s*[\[(;=]", body, re.M))
@@ -87,20 +104,54 @@ calls = {}
 for f in srcs:
     for n, line in enumerate(f.read_text().splitlines(), 1):
         s = line.split("//")[0]
-        for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\(", s):
+        # drop string literals and the tail of member access, or "p->wins[" and
+        # a sentence inside a message become phantom functions
+        s = re.sub(r'"([^"\\]|\\.)*"', '""', s)
+        s = re.sub(r'(->|\.)\s*\w+', '', s)
+        for m in re.finditer(r"(?<![\w.>])([A-Za-z_]\w*)\s*\(", s):
             name = m.group(1)
             if name in builtin or name in own or name in ("CFoxDoc", "FoxDocNew"):
                 continue
             calls.setdefault(name, []).append(f"{f.name}:{n}")
 
+# words that are HolyC syntax or our own, never TempleOS identifiers
+not_an_id = builtin | own | own_classes | {
+    "U0","U8","U16","U32","U64","I8","I16","I32","I64","F64","Bool","CBGR48",
+    "CDC","CDoc","CTask","CCtrl","CWin","CUnit","CQue","str","argc","argv",
+}
+
+bare = {}
+for f in srcs:
+    for n, line in enumerate(f.read_text().splitlines(), 1):
+        s2 = line.split("//")[0]
+        s2 = re.sub(r'\$\$[^$]*\$\$', ' ', s2)          # GrPrint $FG$ escapes
+        s2 = re.sub(r'"([^"\\]|\\.)*"', '""', s2)      # prose is not code
+        s2 = re.sub(r"'(\\.|[^'])'", "' '", s2)          # 'a' and '\n' are chars
+        s2 = re.sub(r"#.*$", "", s2)                       # preprocessor lines
+        s2 = re.sub(r"(->|\.)\s*\w+", "", s2)
+        for m in re.finditer(r"(?<![\w.$])([A-Z][A-Za-z0-9_]*)\b(?!\s*\()", s2):
+            name = m.group(1)
+            if name in not_an_id or name.startswith("FED_") or name.startswith("PFOX_"):
+                continue
+            bare.setdefault(name, []).append(f"{f.name}:{n}")
+
+unknown = {k: v for k, v in bare.items()
+           if k not in funcs and k not in globs and k not in defines
+           and k not in own}
+for k, where in sorted(unknown.items()):
+    print(f"FAIL  {k} is not a TempleOS constant    ({where[0]})")
+
 missing = {k: v for k, v in calls.items() if k not in funcs and k not in globs}
-fails = 0
+fails = len(unknown)
 if missing:
-    fails = len(missing)
+    fails += len(missing)
     for k, where in sorted(missing.items()):
         print(f"FAIL  {k} is not in TempleOS    ({where[0]})")
-else:
+elif not unknown:
     print(f"PASS  every one of the {len(calls)} TempleOS calls in foxxy/hc exists")
+if not unknown:
+    print(f"PASS  every one of the {len(bare)} named constants is real "
+          f"({len(defines)} TempleOS #defines known)")
 
 # globals we touch must exist too
 used_globals = set()

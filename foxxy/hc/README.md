@@ -30,9 +30,11 @@ If the image uses partitions rather than a bare filesystem, add the offset:
 Once booted, at any HolyC prompt:
 
     #include "::/Home/FoxxyMain.HC"
+    FoxxyBoot;
 
-That loads the theme, both editors, both tutorials and the desktop, and takes
-you to the dark edition.
+That loads the theme, both editors, both tutorials and the desktop, and then
+takes you to the dark edition. The second line is separate on purpose: including
+a file should not move the desktop out from under whatever included it.
 
 ## The toggle
 
@@ -56,17 +58,39 @@ In either editor: `F1` tutorial, `F2` switch language, `F5` run.
 
 ## What is honest about the state of this
 
-The theme, the desktop, the launcher, both editors' chrome and both tutorials
-are complete in HolyC and are checked against the real TempleOS API by
-`tools/check_holyc.py` -- every one of the 25 TempleOS functions these files
-call was confirmed to exist before the file was committed.
+Everything here is checked against the real TempleOS tree by
+`tools/check_holyc.py`, which now verifies two things: every one of the 31
+TempleOS functions these files call exists, and every one of the 39 named
+constants (`SC_F5`, `LTCYAN`, `MSG_MS_L_DOWN`, ...) is a real `#define` in
+`Kernel/` or `Adam/`. That second check exists because four colours in the first
+draft -- `DKBLUE`, `DKCYAN`, `DKGREEN`, `DKRED` -- are not TempleOS names at
+all; the palette is `BLACK BLUE GREEN CYAN RED PURPLE BROWN LTGRAY DKGRAY
+LTBLUE LTGREEN LTCYAN LTRED LTPURPLE YELLOW WHITE`. It also caught `F12` used as
+a key constant (the real one is `SC_F12`) and `CH_CURSOR_U` (TempleOS has only
+`CH_CURSOR`; arrows arrive as scan codes).
 
-Two things are deliberately partial and say so in the source:
+What is complete:
 
-* **PFoxEd's status bar** reports OK without compiling, because the interpreter
-  is not inside TempleOS yet. It is complete and tested off-target; wiring it in
-  is the next step.
-* **Typing** in either editor appends at the end of the buffer. The text model
-  supports a caret, but the key handling has not been wired to it.
+* the theme, the desktop, the launcher and the toggle;
+* both editors' chrome, colouring, and the shared **caret model** -- typing,
+  Enter, Backspace, Delete, Home, End and all four arrows work, in both editors,
+  through one set of functions;
+* PFoxEd's **status bar is the compiler**: every keystroke runs the parser and
+  the bar shows its sentence, so "LINE 3 there is no window called" appears as
+  you type;
+* **F5 runs the program** -- each window in the pfox source becomes a real
+  TempleOS task, its buttons and labels are drawn, a click matches a widget and
+  fires its action (`popup`, `custompopup`, `close`, `run`);
+* both tutorials, as documents you can read and print.
 
-Neither is a secret in the code. Both are marked at the exact line.
+What is still partial, and says so in the source:
+
+* the HolyC editor's status bar reports that it has not compiled the buffer.
+  HolyC is compiled by the system, not by this task, so the bar does not pretend
+  otherwise. F5 explains the real path (`#include` a saved file).
+* image, video and 3d widgets run as **labelled frames**, not as decoders. The
+  tutorial is explicit about this: they draw a titled box and tell you the file
+  you named. A real image player is `GrBlit` and a real 3d view is TempleOS's own
+  `C3D` code -- both are separate work, and neither is claimed here.
+
+The taskbar clock reads `6:66` on purpose.

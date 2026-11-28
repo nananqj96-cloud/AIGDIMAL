@@ -6,6 +6,7 @@
 //  where they are. There is no tokeniser stage to get confused by.
 // ============================================================================
 #include "pfox.h"
+#include "words.h"
 
 #include <algorithm>
 #include <cctype>
@@ -342,8 +343,8 @@ private:
 
     static bool isWidgetKind(const std::string& k)
     {
-        return k == "button" || k == "label" || k == "textbox" ||
-               k == "image" || k == "video" || k == "3d";
+        for (const char* w : words::kWid) if (k == w) return true;
+        return false;
     }
 
     // two buttons called "ok" is not an error, it is a beginner being a

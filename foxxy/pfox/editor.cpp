@@ -3,6 +3,7 @@
 //  and compile-on-type. No drawing here, so it is all testable.
 // ============================================================================
 #include "editor.h"
+#include "words.h"
 
 #include <algorithm>
 #include <cctype>
@@ -26,31 +27,25 @@ bool iequal(const std::string& a, const char* b)
     return i == a.size() && b[i] == 0;
 }
 
+// every word comes from words.h, so the colourer cannot disagree with the
+// parser about what a keyword is
 bool isKeyword(const std::string& w)
 {
-    return iequal(w, "createwindow") || iequal(w, "inside") ||
-           iequal(w, "ifclick")      || iequal(w, "custompopupcontent");
+    return iequal(w, words::kCreateWindow) || iequal(w, words::kInside) ||
+           iequal(w, words::kIfClick)      || iequal(w, words::kCustomPopupC);
 }
 
-bool isWidget(const std::string& w)
+template <int N>
+bool inList(const std::string& w, const char* const (&list)[N])
 {
-    return iequal(w, "button") || iequal(w, "label") || iequal(w, "textbox") ||
-           iequal(w, "image")  || iequal(w, "video") || iequal(w, "3d");
+    for (int i = 0; i < N; ++i) if (iequal(w, list[i])) return true;
+    return false;
 }
 
-bool isProperty(const std::string& w)
-{
-    return iequal(w, "text") || iequal(w, "at") || iequal(w, "size") ||
-           iequal(w, "src")  || iequal(w, "w")  || iequal(w, "h") ||
-           iequal(w, "x")    || iequal(w, "y")  || iequal(w, "name") ||
-           iequal(w, "title") || iequal(w, "insidetext");
-}
-
-bool isAction(const std::string& w)
-{
-    return iequal(w, "popup") || iequal(w, "custompopup") || iequal(w, "close") ||
-           iequal(w, "run")   || iequal(w, "custom");
-}
+bool isWidget(const std::string& w)   { return inList(w, words::kWid); }
+bool isProperty(const std::string& w) { return inList(w, words::kProp); }
+bool isAction(const std::string& w)   { return inList(w, words::kAct) ||
+                                              iequal(w, "custom"); }
 
 } // namespace
 

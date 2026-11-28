@@ -48,7 +48,7 @@ U0 FoxDrawTaskbar(CDC *dc,I64 w,I64 h)
   I64 y=h-34;
   dc->color=BLACK;
   GrRect(dc,0,y,w,34);
-  dc->color=DKCYAN;
+  dc->color=LTCYAN;
   GrLine(dc,0,y,w,y);
 
   // the start button: the mark, then the name
@@ -76,64 +76,61 @@ U0 FoxDeskTask(U8 *data)
   Fs->pix_height=768;
   StrCpy(Fs->task_title,"FOXXY");
   WinBorder(OFF);                        // a wallpaper has no frame
-  I64 mx,my,lb,ch;
+  I64 mx,my,a1,a2,code;
+  CDC *dc=Fs->draw_it;
+  I64 w=Fs->pix_width,h=Fs->pix_height;
+
+  // the wallpaper: a dark gradient with the mark in the middle
+  dc->color=LTBLUE;
+  GrRect(dc,0,0,w,h);
+  FoxDrawMark(dc,w*42/100,h*40/100,150);
+
+  // the four icons, drawn as the same pictograms the renderer uses
+  FoxText(dc,26,60,YELLOW,"EDITOR");
+  FoxText(dc,26,152,YELLOW,"MY FILES");
+  FoxText(dc,26,244,YELLOW,"TUTORIAL");
+  FoxText(dc,26,336,LTGRAY,"SETTINGS");
+
+  FoxDrawTaskbar(dc,w,h);
+
+  // a welcome card, so the wallpaper is not empty
+  dc->color=BLACK;
+  GrRect(dc,w-360,h-220,320,150);
+  dc->color=LTCYAN;
+  GrLine(dc,w-360,h-220,w-40,h-220);
+  FoxText(dc,w-344,h-204,YELLOW,"FOXXYOS");
+  FoxText(dc,w-344,h-174,WHITE,"PFox is the language here.");
+  FoxText(dc,w-344,h-158,LTGRAY,"open EDITOR and press F1.");
+  dc->color=YELLOW;
+  GrRect(dc,w-344,h-124,120,30);
+  dc->color=BLACK;
+  GrPrint(dc,w-320,h-113,"START");
+  Refresh;
+
+  // Input is a message loop, the way every TempleOS task gets input. The
+  // window manager would otherwise move the cursor on a click, so clicks are
+  // inhibited and handled here instead. The mask drops MSG_NULL, so this
+  // blocks: a wallpaper that polled would burn the machine's only CPU.
+  Fs->win_inhibit=WIF_SELF_MS_L|WIF_SELF_MS_R;
   while (TRUE) {
-    CDC *dc=Fs->draw_it;
-    I64 w=Fs->pix_width,h=Fs->pix_height;
-
-    // the wallpaper: a dark gradient with the mark in the middle
-    dc->color=DKBLUE;
-    GrRect(dc,0,0,w,h);
-    FoxDrawMark(dc,w*42/100,h*40/100,150);
-
-    // the four icons, drawn as the same pictograms the renderer uses
-    FoxText(dc,26,60,YELLOW,"EDITOR");
-    FoxText(dc,26,152,YELLOW,"MY FILES");
-    FoxText(dc,26,244,YELLOW,"TUTORIAL");
-    FoxText(dc,26,336,LTGRAY,"SETTINGS");
-
-    FoxDrawTaskbar(dc,w,h);
-
-    // a welcome card, so the wallpaper is not empty
-    dc->color=BLACK;
-    GrRect(dc,w-360,h-220,320,150);
-    dc->color=DKCYAN;
-    GrLine(dc,w-360,h-220,w-40,h-220);
-    FoxText(dc,w-344,h-204,YELLOW,"FOXXYOS");
-    FoxText(dc,w-344,h-174,WHITE,"PFox is the language here.");
-    FoxText(dc,w-344,h-158,LTGRAY,"open EDITOR and press F1.");
-    dc->color=YELLOW;
-    GrRect(dc,w-344,h-124,120,30);
-    dc->color=BLACK;
-    GrPrint(dc,w-320,h-113,"START");
-
-    // Input is a message loop, the way every TempleOS task gets input. The
-    // window manager would otherwise move the cursor on a click, so clicks are
-    // inhibited and handled here instead.
-    Fs->win_inhibit=WIF_SELF_MS_L|WIF_SELF_MS_R;
-    I64 a1,a2,code;
-    while (code=GetMsg(&a1,&a2,~(1<<MSG_NULL))) {
-      if (code==MSG_KEY_DOWN) {
-        if (a1==F12)        FoxxyToggle;        // the toggle, from anywhere
-        else if (a1==CH_ESC) { TempleDesk; Exit; }
-      }
-      if (code==MSG_MS_L_DOWN) {
-        mx=a1; my=a2;
-        if (my>=h-34) {
-          if (mx>=8 && mx<94)        FoxxyMenu;
-          else if (mx>=110&&mx<180)  PFoxEd;
-          else if (mx>=190&&mx<270)  HolyCEd;
-        } else if (mx<140) {
-          if (my>=50  && my<130) PFoxEd;
-          if (my>=142 && my<222) FileMgr;
-          if (my>=234 && my<314) PFoxTutorial;
-          if (my>=326 && my<406) FoxxyMenu;
-        }
-      }
-      if (code==MSG_NULL) break;
+    code=GetMsg(&a1,&a2,~(1<<MSG_NULL));
+    if (code==MSG_KEY_DOWN) {
+      if (a1==SC_F12)        FoxxyToggle;        // the toggle, from anywhere
+      else if (a1==CH_ESC) { TempleDesk; Exit; }
     }
-    Fs->win_inhibit=WIG_USER_TASK_DFT;
-    Refresh;
+    if (code==MSG_MS_L_DOWN) {
+      mx=a1; my=a2;
+      if (my>=h-34) {
+        if (mx>=8 && mx<94)        FoxxyMenu;
+        else if (mx>=110&&mx<180)  PFoxEd;
+        else if (mx>=190&&mx<270)  HolyCEd;
+      } else if (mx<140) {
+        if (my>=50  && my<130) PFoxEd;
+        if (my>=142 && my<222) FileMgr;
+        if (my>=234 && my<314) PFoxTutorial;
+        if (my>=326 && my<406) FoxxyMenu;
+      }
+    }
   }
 }
 
