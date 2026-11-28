@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>foxxyOS in the browser</title>
+<style>
+  :root{
+    --black:#000000; --ltblue:#0B0D10; --ltcyan:#33383F; --ltgray:#8A919C;
+    --white:#E6E9EF; --yellow:#FF9E3D; --purple:#4A2A5E; --ltpurple:#4A2A5E;
+    --ltyellow:#FF9E3D;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#0B0D10;color:var(--white);
+    font:14px/1.55 ui-monospace,"Cascadia Mono","DejaVu Sans Mono",Menlo,monospace}
+  body{display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:18px 12px 40px}
+  header{max-width:1000px;width:100%;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  h1{margin:0;font-size:15px;letter-spacing:.34em;font-weight:400;color:var(--ltpurple);text-transform:uppercase}
+  header p{margin:0;color:var(--ltgray);font-size:12px}
+  header a{color:var(--ltcyan);text-decoration:none;border-bottom:1px dotted var(--ltcyan)}
+  main{max-width:1000px;width:100%;margin-top:14px}
+  .screen{position:relative;width:100%;aspect-ratio:4/3;background:#000;
+    border:1px solid var(--ltcyan);box-shadow:0 18px 60px -20px #000,0 0 0 1px #000 inset}
+  canvas{width:100%;height:100%;display:block;image-rendering:pixelated;outline:none;cursor:crosshair}
+  .hint{margin:10px 0 0;color:var(--ltgray);font-size:12px}
+  .hint kbd{background:#14161a;border:1px solid var(--ltcyan);border-radius:3px;
+    padding:0 4px;color:var(--white);font:inherit;font-size:11px}
+  .keys{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .keys button{background:#14161a;color:var(--white);border:1px solid var(--ltcyan);
+    padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+  .keys button:hover{border-color:var(--yellow);color:var(--yellow)}
+  footer{margin-top:26px;color:#8a919c;font-size:11px;max-width:1000px}
+  footer a{color:var(--ltcyan);text-decoration:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>foxxyOS</h1>
+  <p>TempleOS's visible parts, re-created in a browser — not an emulator.
+     <a href="https://foxxyos.vercel.app/">the real thing on a TempleOS CD &rarr;</a></p>
+</header>
+
+<main>
+  <div class="screen"><canvas id="screen" width="640" height="480"></canvas></div>
+  <p class="hint">
+    Click the screen, then type. <kbd>F1</kbd> tutorial &middot;
+    <kbd>F2</kbd> other editor &middot; <kbd>F5</kbd> run the pfox program &middot;
+    <kbd>F12</kbd> dark / stock palette. Drag a title bar to move a window.
+  </p>
+  <div class="keys">
+    <button data-k="F1">F1 tutorial</button>
+    <button data-k="F2">F2 editor</button>
+    <button data-k="F5">F5 run pfox</button>
+    <button data-k="F12">F12 palette</button>
+    <button data-act="about">FoxxyAbout</button>
+    <button data-act="help">help</button>
+  </div>
+</main>
+
+<footer>
+  The 8&times;8 font is TempleOS's own, from <code>Kernel/FontStd.HC</code>, and the
+  palette is foxxyOS's, from <code>foxxy/hc/FoxxyTheme.HC</code> — both read out of
+  this repository rather than invented. Font, palette and the source the editors
+  open are checked by <code>tools/check_tos.py</code>.
+</footer>
+
+<script src="tos.js"></script>
+<script>
+  // Clicking anywhere on the screen focuses it; the key handler lives on the
+  // canvas, so without this the F-keys silently do nothing until the visitor
+  // discovers that the canvas is focusable.
+  const screenEl = document.getElementById('screen');
+  screenEl.addEventListener('mousedown', () => screenEl.focus());
+  screenEl.addEventListener('touchstart', () => screenEl.focus(), {passive: true});
+  screenEl.setAttribute('tabindex', '0');
+  FOXY.start(screenEl);
+  document.querySelectorAll('.keys button').forEach(b => {
+    b.addEventListener('click', () => {
+      const el = document.getElementById('screen');
+      el.focus();
+      if (b.dataset.k) {
+        el.dispatchEvent(new KeyboardEvent('keydown', {key: b.dataset.k, bubbles: true, cancelable: true}));
+      } else if (b.dataset.act === 'about') {
+        FOXY.run('FoxxyAbout;');
+      } else {
+        FOXY.run('help;');
+      }
+    });
+  });
+</script>
+</body>
+</html>
