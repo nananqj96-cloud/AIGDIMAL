@@ -112,4 +112,18 @@ What is still partial, and says so in the source:
   you named. A real image player is `GrBlit` and a real 3d view is TempleOS's own
   `C3D` code -- both are separate work, and neither is claimed here.
 
+## If the VM says "requires a 64-bit capable processor"
+
+It is not about your CPU. `adam/Opt/Boot/BootDVD.HC` asks CPUID for leaf
+`0x80000001` and tests bit 29 of EDX -- long mode -- before it has read a byte
+of the CD. A VirtualBox machine created as a **32-bit** guest reports long mode
+as 0, so the loader prints that line and halts. The kernel's long-mode entry
+(`Kernel/KStart64.HC`) only needs CR4 bits 5, 7 and 8 -- PAE, PGE, OSFXSR -- so
+the "PAE/NX" and "Nested VT-x/AMD-V" boxes are not the answer, and in VirtualBox
+7 the guest type cannot be changed after the machine exists.
+
+Create a new machine with **Version: Other/Unknown (64-bit)**, 512 MB RAM,
+Optical first in the boot order, and attach `foxxyOS.iso`. On a host without
+VT-x, `qemu-system-x86_64 -cdrom foxxyOS.iso -m 512 -boot d` is the fallback.
+
 The taskbar clock reads `6:66` on purpose.
