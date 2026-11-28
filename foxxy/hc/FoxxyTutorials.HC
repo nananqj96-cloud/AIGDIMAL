@@ -138,7 +138,7 @@ public U0 FoxHcTutorialText()
   DocPrint(d,"TempleOS has no separate shell, no script files and no compiler you run. Every line you type is compiled and run immediately.\n\nThat is also how the pfox editor works, which is why the two editors on this desktop look identical: one language is compiled, the other is interpreted, and you type in both the same way.");
   DocPrint(d,"\n");
   DocPrint(d,"$FG,4$a first program$FG$\n");
-  DocPrint(d,"  U0 Hello()\n  {\n    \"Hello from HolyC\n\";\n  }\n  Hello;\n\nU0 is a function that returns nothing. The bare string is a Print. The last line calls it, because in HolyC a name on its own line runs.");
+  DocPrint(d,"  U0 Hello()\n  {\n    \"Hello from HolyC\\n\";\n  }\n  Hello;\n\nU0 is a function that returns nothing. The bare string is a Print. The last line calls it, because in HolyC a name on its own line runs.");
   DocPrint(d,"\n");
   DocPrint(d,"$FG,4$everything is a task$FG$\n");
   DocPrint(d,"TempleOS has no processes: the window you are typing in IS the program. Spawn makes another one:\n\n  Spawn(MyFunc);\n");
@@ -157,7 +157,7 @@ public U0 FoxHcTutorialText()
   DocPrint(d,"  I64 n = 42;\n  U8 *s = \"text\";\n  Bool ok = TRUE;\n\nTypes come first, exactly as in C. Unlike C, a variable does not have to be declared before it is used in a function body.");
   DocPrint(d,"\n");
   DocPrint(d,"$FG,4$printing$FG$\n");
-  DocPrint(d,"  \"n is %d\n\", n;\n  Print(\"the same thing\n\");\n\nA string on its own line is a Print. Format specifiers are C's: %d decimal, %x hex, %s string, %c character.");
+  DocPrint(d,"  \"n is %d\\n\", n;\n  Print(\"the same thing\\n\");\n\nA string on its own line is a Print. Format specifiers are C's: %d decimal, %x hex, %s string, %c character.");
   DocPrint(d,"\n");
   // ---- tab: 3. the desktop is code
   DocPrint(d,"$FG,14$3. the desktop is code$FG$\n");
@@ -167,7 +167,7 @@ public U0 FoxHcTutorialText()
   DocPrint(d,"Every window is a CTask. The one you are reading this in is Fs:\n\n  Fs->task_title;\n  Fs->win_left;\n\nChange those and call Refresh() and the window has moved.");
   DocPrint(d,"\n");
   DocPrint(d,"$FG,4$drawing$FG$\n");
-  DocPrint(d,"A window has a device context, CDC. Draw into it:\n\n  CDC *dc = Fs->draw_it;\n  GrRect(dc, 10, 10, 100, 40, RED);\n  GrPrint(dc, 20, 20, \"hi\");\n  Refresh;\n\nThat is a red box with words in it, on the real screen.");
+  DocPrint(d,"A window has a device context, CDC. Draw into it:\n\n  CDC *dc = Fs->draw_it;\n  dc->color = RED;\n  GrRect(dc, 10, 10, 100, 40);\n  GrPrint(dc, 20, 20, \"$$FG,YELLOW$$hi$$FG$$\");\n  Refresh;\n\nThat is a red box with words in it, on the real screen.");
   DocPrint(d,"\n");
   DocPrint(d,"$FG,4$the window manager$FG$\n");
   DocPrint(d,"  WinMax;          maximise this window\n  WinHorz(0, 500); split the screen, this window on the left\n  WinVert(0, 300);  split it the other way\n  WinBorder(OFF);  hide the frame\n\nfoxxyOS's dark theme is built on exactly these calls.");
@@ -180,7 +180,7 @@ public U0 FoxHcTutorialText()
   DocPrint(d,"  if (PopUpNoYes(\"Delete it?\"))\n    ...\n\n  PopUpOk(\"Done.\");\n  I64 n = PopUpGetI64(\"How many?\", 1);\n  U8 *s = PopUpGetStr(\"Your name?\");\n\nThese are the same dialogs the system uses. They already look right, so use them.");
   DocPrint(d,"\n");
   DocPrint(d,"$FG,4$reading the keyboard$FG$\n");
-  DocPrint(d,"  if (GetKey(&ch))\n    \"you pressed %c\n\", ch;\n\nGetKey does not wait, so a window can keep drawing while it polls. In the pfox editor this is what the compile-on-type loop does too.");
+  DocPrint(d,"  if (GetKey(&ch))\n    \"you pressed %c\\n\", ch;\n\nGetKey does not wait, so a window can keep drawing while it polls. In the pfox editor this is what the compile-on-type loop does too.");
   DocPrint(d,"\n");
   // ---- tab: 5. files
   DocPrint(d,"$FG,14$5. files$FG$\n");
@@ -200,7 +200,7 @@ public U0 FoxHcTutorialText()
   DocPrint(d,"Twenty minutes. TempleOS draws in 640x480 by 16 colours -- and that is a choice, not a limit.");
   DocPrint(d,"\n");
   DocPrint(d,"$FG,4$the primitives$FG$\n");
-  DocPrint(d,"  GrRect(dc, x, y, w, h, color);\n  GrLine(dc, x1, y1, x2, y2, color);\n  GrCircle(dc, x, y, r, color);\n  GrPrint(dc, x, y, \"words\");\n  GrPlot(dc, x, y, color);\n\nfoxxyOS's theme adds three colours (amber, charcoal, cyan) on top of the sixteen, which is legal because the hardware palette is 6 bits per channel and the sixteen indices are just pointers into it.");
+  DocPrint(d,"  dc->color = RED;\n  GrRect(dc, x, y, w, h);\n  GrLine(dc, x1, y1, x2, y2);\n  GrCircle(dc, x, y, r);\n  GrPlot(dc, x, y);\n  GrPrint(dc, x, y, \"words\");\n\nNone of those take a colour: they draw in dc->color, which is why\nfoxxyOS sets it once and then draws. GrPrint is the exception --\nits colour goes in the format string, as $$FG,YELLOW$$text$$FG$$.\n\nfoxxyOS's theme adds three colours (amber, charcoal, cyan) on top of the sixteen, which is legal because the hardware palette is 6 bits per channel and the sixteen indices are just pointers into it.");
   DocPrint(d,"\n");
   DocPrint(d,"$FG,4$an image$FG$\n");
   DocPrint(d,"  CDC *img = DC2Sprite(Fs->draw_it);\n  Sprite(dc, x, y, img);\n\nDC2Sprite turns a drawing into a sprite you can blit anywhere.");

@@ -31,7 +31,7 @@ const std::vector<TutorialTab>& tutorialHolyC()
             { "a first program", false,
               "  U0 Hello()\n"
               "  {\n"
-              "    \"Hello from HolyC\\n\";\n"
+              "    \"Hello from HolyC\\\\n\";\n"
               "  }\n"
               "  Hello;\n"
               "\n"
@@ -70,8 +70,8 @@ const std::vector<TutorialTab>& tutorialHolyC()
               "Types come first, exactly as in C. Unlike C, a variable does not "
               "have to be declared before it is used in a function body." },
             { "printing", false,
-              "  \"n is %d\\n\", n;\n"
-              "  Print(\"the same thing\\n\");\n"
+              "  \"n is %d\\\\n\", n;\n"
+              "  Print(\"the same thing\\\\n\");\n"
               "\n"
               "A string on its own line is a Print. Format specifiers are C's: "
               "%d decimal, %x hex, %s string, %c character." }
@@ -92,8 +92,9 @@ const std::vector<TutorialTab>& tutorialHolyC()
               "A window has a device context, CDC. Draw into it:\n"
               "\n"
               "  CDC *dc = Fs->draw_it;\n"
-              "  GrRect(dc, 10, 10, 100, 40, RED);\n"
-              "  GrPrint(dc, 20, 20, \"hi\");\n"
+              "  dc->color = RED;\n"
+              "  GrRect(dc, 10, 10, 100, 40);\n"
+              "  GrPrint(dc, 20, 20, \"$$FG,YELLOW$$hi$$FG$$\");\n"
               "  Refresh;\n"
               "\n"
               "That is a red box with words in it, on the real screen." },
@@ -122,7 +123,7 @@ const std::vector<TutorialTab>& tutorialHolyC()
               "right, so use them." },
             { "reading the keyboard", false,
               "  if (GetKey(&ch))\n"
-              "    \"you pressed %c\\n\", ch;\n"
+              "    \"you pressed %c\\\\n\", ch;\n"
               "\n"
               "GetKey does not wait, so a window can keep drawing while it "
               "polls. In the pfox editor this is what the compile-on-type loop "
@@ -153,11 +154,16 @@ const std::vector<TutorialTab>& tutorialHolyC()
         "Twenty minutes. TempleOS draws in 640x480 by 16 colours -- and that is a choice, not a limit.",
         {
             { "the primitives", false,
-              "  GrRect(dc, x, y, w, h, color);\n"
-              "  GrLine(dc, x1, y1, x2, y2, color);\n"
-              "  GrCircle(dc, x, y, r, color);\n"
+              "  dc->color = RED;\n"
+              "  GrRect(dc, x, y, w, h);\n"
+              "  GrLine(dc, x1, y1, x2, y2);\n"
+              "  GrCircle(dc, x, y, r);\n"
+              "  GrPlot(dc, x, y);\n"
               "  GrPrint(dc, x, y, \"words\");\n"
-              "  GrPlot(dc, x, y, color);\n"
+              "\n"
+              "None of those take a colour: they draw in dc->color, which is why\n"
+              "foxxyOS sets it once and then draws. GrPrint is the exception --\n"
+              "its colour goes in the format string, as $$FG,YELLOW$$text$$FG$$.\n"
               "\n"
               "foxxyOS's theme adds three colours (amber, charcoal, cyan) on "
               "top of the sixteen, which is legal because the hardware palette "

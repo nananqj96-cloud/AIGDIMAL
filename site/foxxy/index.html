@@ -51,7 +51,7 @@ footer{padding:56px 0 80px;color:var(--dim);font-size:13px;text-align:center}
 <div class="wrap">
 
 <header>
-  <img src="logo.png" alt="foxxyOS">
+  <img src="https://raw.githubusercontent.com/nananqj96-cloud/AIGDIMAL/arena/ce6ec500-aigdimal/site/foxxy/logo.png" alt="foxxyOS">
   <h1>foxxy<span>OS</span></h1>
   <p class="sub">TempleOS, dark edition — with <b>pfox</b>, a language small enough to
   read out loud and safe enough that a mistake is a sentence, not a dead machine.
@@ -76,52 +76,87 @@ what, <code>:</code> and <code>=</code> mean the same thing, and a name is a nam
 
 <h2>what it looks like</h2>
 <div class="shots">
-  <figure><img src="desktop.png" alt="the dark desktop"><figcaption>the desktop, with the taskbar, the mark and the start menu</figcaption></figure>
-  <figure><img src="editor.png" alt="the pfox editor"><figcaption>PFoxEd — the status bar is the compiler, and it agrees</figcaption></figure>
-  <figure><img src="editor_holyc.png" alt="the HolyC editor"><figcaption>HolyCEd — same chrome, same colouring, the machine's own language</figcaption></figure>
-  <figure><img src="toggle.png" alt="switching back"><figcaption>the toggle: the normal TempleOS desktop is always one key away</figcaption></figure>
+  <figure><img src="https://raw.githubusercontent.com/nananqj96-cloud/AIGDIMAL/arena/ce6ec500-aigdimal/site/foxxy/desktop.png" alt="the dark desktop"><figcaption>the desktop, with the taskbar, the mark and the start menu</figcaption></figure>
+  <figure><img src="https://raw.githubusercontent.com/nananqj96-cloud/AIGDIMAL/arena/ce6ec500-aigdimal/site/foxxy/editor.png" alt="the pfox editor"><figcaption>PFoxEd — the status bar is the compiler, and it agrees</figcaption></figure>
+  <figure><img src="https://raw.githubusercontent.com/nananqj96-cloud/AIGDIMAL/arena/ce6ec500-aigdimal/site/foxxy/editor_holyc.png" alt="the HolyC editor"><figcaption>HolyCEd — same chrome, same colouring, the machine's own language</figcaption></figure>
+  <figure><img src="https://raw.githubusercontent.com/nananqj96-cloud/AIGDIMAL/arena/ce6ec500-aigdimal/site/foxxy/toggle.png" alt="switching back"><figcaption>the toggle: the normal TempleOS desktop is always one key away</figcaption></figure>
 </div>
 <p class="intro">These are rendered by <code>foxxy/tools/mockui.cpp</code> from the same
 palette and the same layout constants the HolyC uses, and gate 4 fails if the theme
 and the render ever disagree.</p>
 
-<h2>the same program, two languages</h2>
+<h2>the two languages, side by side</h2>
 <p class="intro">pfox is not a replacement for HolyC. It is the low-stakes door: the
-editor runs it as data, so nothing you type can stop the machine. When you want the
-machine itself, the other editor is one keystroke away and it is the same window.</p>
-<div class="two"><div><h4>hello — pfox</h4><pre class="code">createwindow name:hello w:400 h:300
-  inside:hello label=greeting text:Welcome to foxxyOS
-  inside:hello button=press
-    ifclick:popup</pre></div>
-<div><h4>hello — HolyC</h4><pre class="code">public U0 Hello()
-{
-  CWin *w = WinNew(400,300);
-  w-&gt;title = &quot;hello&quot;;
-  CDoc *d = DocNew;
-  DocPrint(d,&quot;$$FG,YELLOW$$Welcome to foxxyOS$$FG$$\n&quot;);
-  CCtrl *b = ButtonNew(d,&quot;press&quot;,HelloCB);
-  DocRecalc(d);
+editor runs it as data, so nothing you type can stop the machine. The HolyC side of
+the right is not written for this page — it is the source foxxyOS runs, and it is
+most of what has to exist before a window can draw a single coloured word.</p>
+<div class="two">
+<div><h4>pfox — the whole program</h4><pre class="code"># hello.pfox -- the program from the first tutorial tab
+createwindow name:player w:640 h:400 title:My Player
+  inside:player label=greeting
+    text:Welcome to foxxyOS
+  inside:player button=press
+    at:20,60
+    ifclick:custompopup
+      custompopupcontent:name = &quot;Hello&quot;
+      custompopupcontent:insidetext = &quot;you clicked press.&quot;
+</pre></div>
+<div><h4>HolyC — some of what must exist before it can draw one word</h4>
+<pre class="code">U0 FoxText(CDC *dc,I64 x,I64 y,I64 color,U8 *fmt,...)
+{//GrPrint colours through a $$FG tag rather than an argument, so wrap it:
+//callers write FoxText(dc,x,y,AMBER,&quot;%s&quot;,word) and get amber text.
+  U8 *buf=StrPrintJoin(NULL,fmt,argc,argv);
+  U8 *tag=MStrPrint(&quot;$$FG,%d$$%s$$FG$$&quot;,color,buf);
+  GrPrint(dc,x,y,&quot;%s&quot;,tag);
+  Free(tag);
+  Free(buf);
+}
+
+U0 FoxKey(CFoxDoc *d,I64 ch,I64 sc)
+{//The key map both editors share. ch is the ASCII the key makes, if any; sc is
+//the scan code, which is what arrow keys and Delete actually arrive as.
+  U8 *line;
+  switch (sc.u8[0]) {
+    case SC_CURSOR_UP:    if (d-&gt;caret_line&gt;0) d-&gt;caret_line--;
+                          line=FoxLineAt(d-&gt;body,d-&gt;caret_line);
+                          if (line &amp;&amp; d-&gt;caret_col&gt;FoxLineLen(line))
+                            d-&gt;caret_col=FoxLineLen(line);
+                          return;
+    case SC_CURSOR_DOWN:  if (FoxLineAt(d-&gt;body,d-&gt;caret_line+1)) d-&gt;caret_line++;
+                          line=FoxLineAt(d-&gt;body,d-&gt;caret_line);
+                          if (line &amp;&amp; d-&gt;caret_col&gt;FoxLineLen(line))
+                            d-&gt;caret_col=FoxLineLen(line);
+                          return;
+    case SC_CURSOR_LEFT:  if (d-&gt;caret_col&gt;0) d-&gt;caret_col--;
+                          else if (d-&gt;caret_line&gt;0) {
+                            d-&gt;caret_line--;
+                            d-&gt;caret_col=FoxLineLen(FoxLineAt(d-&gt;body,d-&gt;caret_line));
+                          }
+                          return;
+    case SC_CURSOR_RIGHT: line=FoxLineAt(d-&gt;body,d-&gt;caret_line);
+                          if (line &amp;&amp; d-&gt;caret_col&lt;FoxLineLen(line)) d-&gt;caret_col++;
+                          else if (FoxLineAt(d-&gt;body,d-&gt;caret_line+1)) {
+                            d-&gt;caret_line++;
+                            d-&gt;caret_col=0;
+                          }
+                          return;
+    case SC_HOME:         d-&gt;caret_col=0; return;
+    case SC_END:          line=FoxLineAt(d-&gt;body,d-&gt;caret_line);
+                          if (line) d-&gt;caret_col=FoxLineLen(line);
+                          return;
+    case SC_DELETE:       FoxDelete(d); return;
+  }
+  switch (ch) {
+    case &#x27;\n&#x27;:
+    case &#x27;\r&#x27;:  FoxNewline(d); return;
+    case CH_BACKSPACE: FoxBackspace(d); return;
+  }
+  if (ch&gt;=&#x27; &#x27; &amp;&amp; ch&lt;128) FoxInsertChar(d,ch);
 }</pre></div></div>
 <pre class="out">OK  /tmp/site_t.pfox       1 window(s)
-      win hello      400x300 at -1,-1  2 widget(s)
+      win player     640x400 at -1,-1  2 widget(s)
         label    greeting src= text=Welcome to foxxyOS acts=0
         button   press    src= text=press acts=1</pre>
-<div class="two"><div><h4>a popup of your own — pfox</h4><pre class="code">createwindow name:ask w:360 h:200
-  inside:ask button=yes text:Yes please
-    ifclick:custompopup
-      custompopupcontent:name = &quot;foxxyOS&quot;
-      custompopupcontent:insidetext = &quot;You said yes.&quot;
-</pre></div>
-<div><h4>a popup of your own — HolyC</h4><pre class="code">U0 YesCB(CCtrl *c)
-{
-  CDoc *d = DocNew;
-  DocPrint(d,&quot;$$FG,WHITE$$foxxyOS$$FG$$\n\n&quot;);
-  DocPrint(d,&quot;You said yes.\n&quot;);
-  PopUpViewDoc(d);
-}</pre></div></div>
-<pre class="out">OK  /tmp/site_t.pfox       1 window(s)
-      win ask        360x200 at -1,-1  1 widget(s)
-        button   yes      src= text=Yes please acts=1</pre>
 
 <h2>every example, compiled just now</h2>
 <p class="intro">These are not screenshots of examples. The page was built by running
@@ -341,7 +376,7 @@ ifclick:run &lt;program&gt;     open another one</pre></details>
 That is also how the pfox editor works, which is why the two editors on this desktop look identical: one language is compiled, the other is interpreted, and you type in both the same way.</pre></details>
 <details class="entry"><summary>a first program</summary><pre class="prose">  U0 Hello()
   {
-    &quot;Hello from HolyC
+    &quot;Hello from HolyC\
 &quot;;
   }
   Hello;
@@ -366,9 +401,9 @@ The pfox editor exists for that reason: pfox programs are interpreted, so a begi
   Bool ok = TRUE;
 
 Types come first, exactly as in C. Unlike C, a variable does not have to be declared before it is used in a function body.</pre></details>
-<details class="entry"><summary>printing</summary><pre class="prose">  &quot;n is %d
+<details class="entry"><summary>printing</summary><pre class="prose">  &quot;n is %d\
 &quot;, n;
-  Print(&quot;the same thing
+  Print(&quot;the same thing\
 &quot;);
 
 A string on its own line is a Print. Format specifiers are C&#x27;s: %d decimal, %x hex, %s string, %c character.</pre></details>
@@ -383,8 +418,9 @@ Change those and call Refresh() and the window has moved.</pre></details>
 <details class="entry"><summary>drawing</summary><pre class="prose">A window has a device context, CDC. Draw into it:
 
   CDC *dc = Fs-&gt;draw_it;
-  GrRect(dc, 10, 10, 100, 40, RED);
-  GrPrint(dc, 20, 20, &quot;hi&quot;);
+  dc-&gt;color = RED;
+  GrRect(dc, 10, 10, 100, 40);
+  GrPrint(dc, 20, 20, &quot;$$FG,YELLOW$$hi$$FG$$&quot;);
   Refresh;
 
 That is a red box with words in it, on the real screen.</pre></details>
@@ -405,7 +441,7 @@ foxxyOS&#x27;s dark theme is built on exactly these calls.</pre></details>
 
 These are the same dialogs the system uses. They already look right, so use them.</pre></details>
 <details class="entry"><summary>reading the keyboard</summary><pre class="prose">  if (GetKey(&amp;ch))
-    &quot;you pressed %c
+    &quot;you pressed %c\
 &quot;, ch;
 
 GetKey does not wait, so a window can keep drawing while it polls. In the pfox editor this is what the compile-on-type loop does too.</pre></details>
@@ -420,11 +456,16 @@ Paths use forward slashes and a drive letter. Files are case-sensitive in Temple
 </pre></details>
 </section>
 <section class="tab"><h3>6. drawing</h3><p class="intro">Twenty minutes. TempleOS draws in 640x480 by 16 colours -- and that is a choice, not a limit.</p>
-<details class="entry"><summary>the primitives</summary><pre class="prose">  GrRect(dc, x, y, w, h, color);
-  GrLine(dc, x1, y1, x2, y2, color);
-  GrCircle(dc, x, y, r, color);
+<details class="entry"><summary>the primitives</summary><pre class="prose">  dc-&gt;color = RED;
+  GrRect(dc, x, y, w, h);
+  GrLine(dc, x1, y1, x2, y2);
+  GrCircle(dc, x, y, r);
+  GrPlot(dc, x, y);
   GrPrint(dc, x, y, &quot;words&quot;);
-  GrPlot(dc, x, y, color);
+
+None of those take a colour: they draw in dc-&gt;color, which is why
+foxxyOS sets it once and then draws. GrPrint is the exception --
+its colour goes in the format string, as $$FG,YELLOW$$text$$FG$$.
 
 foxxyOS&#x27;s theme adds three colours (amber, charcoal, cyan) on top of the sixteen, which is legal because the hardware palette is 6 bits per channel and the sixteen indices are just pointers into it.</pre></details>
 <details class="entry"><summary>an image</summary><pre class="prose">  CDC *img = DC2Sprite(Fs-&gt;draw_it);
