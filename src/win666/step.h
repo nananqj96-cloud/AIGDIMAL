@@ -372,5 +372,8 @@ static inline void w666Step(W666& s, int dtMs, StepOut& o)
     // effects decay on the clock, not per frame: a stall or a skipped frame must
     // not leave the screen washed out or shaking
     if (s.shake > 0) s.shake = s.shake > 2 ? s.shake - 2 : 0;
-    if (s.flash > 0) s.flash = s.flash > 6 ? s.flash - 6 : 0;
+    // a jump-scare flash is a strobe, not a fade: two or three frames of white
+    // and then gone. Fading it out over 1.5 s left the face washed pink on the
+    // frame that the bugcheck arrives on.
+    if (s.flash > 0) s.flash = s.flash > 55 ? s.flash - 55 : 0;
 }

@@ -97,7 +97,9 @@ jobs:
           g++ -std=c++17 -O2 -I src -I tools tools/win666preview.cpp \
             tools/pngwrite.cpp -o build/w666prev
           ./build/w666prev build/win666 | tee build/win666-report.txt
-          ls build/win666 | head
+          # every frame on one sheet, so the whole show can be looked at once
+          python3 tools/sheet.py build/win666 build/win666/sheet.png
+          ls -l build/win666/sheet.png
 
       - name: check the XP bundle is current
         run: python3 tools/bundle_xp.py --check
