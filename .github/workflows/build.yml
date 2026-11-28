@@ -96,7 +96,8 @@ jobs:
           # a frame that is wrong here is wrong on the screen
           g++ -std=c++17 -O2 -I src -I tools tools/win666preview.cpp \
             tools/pngwrite.cpp -o build/w666prev
-          ./build/w666prev build/win666 | tee build/win666/report.txt
+          ./build/w666prev build/win666 | tee build/win666-report.txt
+          ls build/win666 | head
 
       - name: check the XP bundle is current
         run: python3 tools/bundle_xp.py --check

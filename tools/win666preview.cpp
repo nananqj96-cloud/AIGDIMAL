@@ -27,6 +27,31 @@
 
 extern void pngWrite(const char* path, int w, int h, const unsigned char* rgb);
 
+#include <sys/stat.h>
+#include <sys/types.h>
+
+// make the output directory, and any of its parents: the tool is run from CI
+// and from a bare checkout, where build/win666 does not exist yet
+static void makeDirs(const char* path)
+{
+    std::string p(path);
+    for (size_t i = 1; i < p.size(); ++i)
+    {
+        if (p[i] != '/' && p[i] != '\\') continue;
+        std::string sub = p.substr(0, i);
+#ifdef _WIN32
+        _mkdir(sub.c_str());
+#else
+        mkdir(sub.c_str(), 0777);
+#endif
+    }
+#ifdef _WIN32
+    _mkdir(p.c_str());
+#else
+    mkdir(p.c_str(), 0777);
+#endif
+}
+
 // --- a tiny font: 5x7 glyphs for the characters the UI uses. Not pretty, but
 // it is only used by the offline preview; the exe draws real GDI fonts.
 struct SoftFont
@@ -242,6 +267,7 @@ int main(int argc, char** argv)
 {
     Show sh;
     sh.out = argc > 1 ? argv[1] : "build/win666";
+    makeDirs(sh.out);
     sh.start(1024, 768);
 
     // ---- installer: 20 % and then the red half with the missing-file dialog
