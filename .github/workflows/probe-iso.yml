@@ -51,14 +51,27 @@ jobs:
         run: |
           python3 - <<'PY'
           import pathlib
-          txt = pathlib.Path("/tmp/report.txt").read_text() if pathlib.Path("/tmp/report.txt").exists() else "no report"
-          lines = [l for l in txt.splitlines() if l.strip()]
-          # GitHub keeps the *first* annotations a step emits, so the end of
-          # the output -- where a failure explains itself -- goes first.
-          head = [l for l in lines if l.startswith(("wrote", "  sha256", "  root", "  0", "kept", "used blocks", "added", "boot path", "iso shell", "verify"))]
-          keep = (["-- diagnostics"] + lines[-12:]) if not head else (head + ["-- diagnostics"] + lines[-6:])
-          for i, l in enumerate(keep):
-              print(f"::notice title=r{i:02d}::{' '.join(l.split())[:880]}")
+          p = pathlib.Path("/tmp/report.txt")
+          txt = p.read_text() if p.exists() else "no report"
+          # GitHub keeps the first ten annotations a step emits and no more,
+          # so the whole report is packed into at most ten 880-char pieces.
+          pieces, cur = [], ""
+          for line in txt.splitlines():
+              line = " ".join(line.split())
+              if not line:
+                  continue
+              if len(cur) + len(line) + 3 > 880:
+                  pieces.append(cur)
+                  cur = line
+              else:
+                  cur = (cur + " | " + line) if cur else line
+          if cur:
+              pieces.append(cur)
+          for i, piece in enumerate(pieces[:10]):
+              print(f"::notice title=r{i:02d}::")
+              print(f"::notice title=r{i:02d}::{piece}")
+          if len(pieces) > 10:
+              print(f"::notice title=truncated::{len(pieces) - 10} more pieces")
           PY
 
       - uses: actions/upload-artifact@v4
