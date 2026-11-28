@@ -9,6 +9,26 @@ A GDI-ware for a YouTube video. Two binaries, one tree, one shared show.
 | `KIC8462852DX-xp.exe` | **XP edition.** i386, subsystem 5.1, Windows XP / 2000. Same flow, minus UAC and minus the bugcheck (XP cannot raise one from user mode); ends in `InitiateSystemShutdownExW` with force. |
 | `kic8462852-boot.img` | 64 MiB bootable GPT image whose LBA 0 is the payload sector, so the sector can be booted and filmed without a disk being written. |
 
+## when a dialog is in the way: run it with `-diag`
+
+`KIC8462852DX-xp.exe -diag` changes nothing and prints one dialog with
+everything a bug report needs:
+
+```
+build: build-29
+admin (CheckTokenMembership): YES  [sid built: ok]
+token group count: 9
+running from: Z:\KIC8462852DX-xp.exe
+PhysicalDrive0: opened, read LBA 0: yes
+LBA 0 ends with 55AA: yes
+volume lock err: 5, dismount err: 5
+volume tried: \\.\C:
+```
+
+If `PhysicalDrive0: CANNOT OPEN, error 5`, the account is not an administrator
+in the token. If it opens and reads but the write fails, the message names the
+step. `-restore` puts the stashed MBR back.
+
 ## read this before reporting the MBR dialog
 
 Every dialog now carries the build id, e.g. `the MBR was not written. [build-26]`.
