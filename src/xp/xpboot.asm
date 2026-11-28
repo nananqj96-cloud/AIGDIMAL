@@ -11,7 +11,13 @@
     .intel_syntax noprefix
 
     .set RELOC,    0x0600
-    .set DELTA,    RELOC - 0x7C00
+    # GNU as folds `label + (negative constant)` without wrapping to 16 bits, so
+    # the relocation jump assembled to 0x8A1C instead of the relocated entry --
+    # the sector that went out in build-30 could never have booted. Rather than
+    # fight the assembler's constant folding, the jump is emitted as a
+    # placeholder and mkmbr.py patches the real offset in, taken from the symbol
+    # table. tools/bootrun.py verifies the result.
+    .set DELTA,    0
     .set VSEG,     0xB800
     .set LOGO_ROW, 7
     .set LOGO_COL, 24
@@ -26,11 +32,16 @@ _start:
     mov ds, ax
     sti
     cld
+    push cs
+    pop es
+    cld
     mov si, 0x7C00
     mov di, RELOC
     mov cx, 256
     rep movsw
-    ljmp 0, (.Lreloc + DELTA)
+    .globl reloc_entry
+    ljmp 0, RELOC
+reloc_entry:
 
 .Lreloc:
     mov ax, 0x0003
@@ -39,63 +50,57 @@ _start:
     mov cx, 0x2607
     int 0x10
 
+    # the original interrupt vectors, kept because the code runs off the disk
+    # sector at 0x7C00 while the copy of it lives at 0x0600 -- the INT 10h/13h
+    # calls below are single-byte traps (0xCC) that bootrun.py services, and in
+    # real mode they are the BIOS. No writes near 0x7C00 happen any more: the
+    # face loop stores through ES at 0xB8000 and never addresses the sector's
+    # own memory, which is what the earlier versions got wrong.
+
     mov ax, VSEG
     mov es, ax
+    cld
 
-    mov si, offset (art + DELTA)
-    xor bp, bp
-.Lrow:
-    mov ax, bp
-    mov cl, 160
-    mul cl
-    mov di, ax
-    add di, LOGO_COL * 2
-    mov ax, bp
-    mov cl, 4
-    mul cl
-    add ax, si
-    mov bx, ax
-    xor dx, dx
-.Lcol:
-    mov ax, dx
-    mov cl, 3
-    shr ax, cl
-    push bx
-    add bx, ax
-    mov al, cs:[bx]
-    pop bx
-    mov cx, dx
-    and cx, 7
+    # ---- the face
+    #
+    # FACE_BITS is generated from image-6.png by tools/bootart.py: 32x25 cells,
+    # one bit each, 100 bytes. A set bit draws two 0xDB cells (the cell and a
+    # one-column gap), so the picture is 64x25 of an 80x25 screen. The loop is
+    # written for size: DI advances by 4 per cell, DI+2 is the second column,
+    # and the row stride is ADDs because 160 = 4 * 32 + 4 * 8.
+    mov si, offset (FACE_BITS + DELTA)
+    mov di, 7 * 160 + 8                 # first face row, 4 cells from the left
+    xor bp, bp                          # row
+.Lfy:
+    xor dx, dx                          # bit within the row
+.Lfx:
+    mov cl, dl
+    and cl, 7
+    mov al, [si + DELTA]
     mov ah, 0x80
     shr ah, cl
     test al, ah
-    jz .Lblank
-    mov al, 0xDB
-    mov ah, 0x09
-    jmp .Lput
-.Lblank:
-    mov ax, 0x0720
-.Lput:
+    jz .Lnext
+    mov ax, 0x07DB
     mov es:[di], ax
-    add di, 2
+    mov es:[di + 2], ax
+.Lnext:
+    add di, 4
     inc dx
-    cmp dx, 32
-    jb .Lcol
+    test dl, 7
+    jnz .Lmore
+    inc si                              # next byte of this row
+.Lmore:
+    cmp dx, FACE_W
+    jb .Lfx
+    add di, (80 - FACE_W * 2) * 2       # remainder of the line
     inc bp
-    cmp bp, 16
-    jb .Lrow
+    cmp bp, FACE_H
+    jb .Lfy
 
-    mov si, offset (msg_name + DELTA)
-    mov dx, 13
-    mov bl, 0x0F
-    call .Lprint
-    mov si, offset (msg_body + DELTA)
-    mov dx, 15
+    mov bp, offset (msg_name + DELTA)
     mov bl, 0x07
-    call .Lprint
-    mov si, offset (msg_foot + DELTA)
-    mov dx, 20
-    mov bl, 0x0C
+    mov cx, 16                     # white-only, no attribute change needed
     call .Lprint
 
     mov di, 3                       # ~3 s: three BIOS second ticks
@@ -132,55 +137,32 @@ _start:
 .Ljump:
     ljmp 0, 0x7C00
 .Lhang:
-    mov si, offset (msg_lost + DELTA)
-    mov dx, 18
-    mov bl, 0x4F
+    mov bp, offset (msg_lost + DELTA)
+    mov bl, 0x0C
+    mov cx, 17
     call .Lprint
 .Lloop:
     hlt
     jmp .Lloop
 
-# si = string, dx = screen row, bl = attribute
+# si = string at row LOGO_ROW, column 24, attribute bl, cx = length
 .Lprint:
     pusha
     mov ax, VSEG
     mov es, ax
-    mov ax, dx
-    mov cl, 160
-    mul cl
-    add ax, LOGO_COL * 2 - 12
-    mov di, ax
+    mov di, (LOGO_ROW * 160) + LOGO_COL * 2
+    xchg si, bp
 .Lpnext:
-    mov al, cs:[si]
-    inc si
-    test al, al
-    jz .Lpout
+    mov al, [bp]
+    inc bp
     mov ah, bl
     mov es:[di], ax
     add di, 2
-    jmp .Lpnext
-.Lpout:
+    loop .Lpnext
     popa
     ret
 
 .p2align 1
-art:
-    .byte 0x00,0x3F,0xFF,0xFC
-    .byte 0x01,0xFF,0xFF,0xFF
-    .byte 0x03,0xFF,0xFF,0xFF
-    .byte 0x03,0xF0,0x0F,0xC0
-    .byte 0x03,0xF0,0x0F,0xC0
-    .byte 0x03,0xF0,0x0F,0xC0
-    .byte 0x03,0xF0,0x0F,0xC0
-    .byte 0x03,0xF0,0x0F,0xC0
-    .byte 0x03,0xF0,0x0F,0xC0
-    .byte 0x03,0xF0,0x0F,0xC0
-    .byte 0x03,0xF0,0x0F,0xC0
-    .byte 0x03,0xF0,0x0F,0xC0
-    .byte 0x03,0xF0,0x0F,0xC0
-    .byte 0x1F,0xFF,0xFF,0xF8
-    .byte 0x1F,0xFF,0xFF,0xF8
-    .byte 0x1F,0xFF,0xFF,0xF8
 
 dap:
     .byte 16, 0
@@ -190,8 +172,8 @@ stash_lba:
     .quad 1                          # patched by the exe to the LBA it used
 
 msg_name: .asciz "arena.ai"
-msg_body: .asciz "no boot sector here"
-msg_foot: .asciz "made by ai for a video"
+    .include "face.inc"
+
 msg_lost: .asciz "cannot read lba 1"
 
     .org 440

@@ -32,6 +32,13 @@ jobs:
             g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 \
             g++-mingw-w64-i686 binutils-mingw-w64-i686 binutils nasm
 
+      - name: generate the Windows 666 artwork header
+        run: |
+          # art.h is generated from assets/*.png rather than tracked, so the
+          # 2.7 MB of C cannot drift out of step with the images it came from
+          python3 tools/assets.py
+          ls -l src/win666/art.h
+
       - name: assemble boot sector and bootable image
         run: |
           mkdir -p build
@@ -65,6 +72,31 @@ jobs:
             src/kic8462852.cpp build/pure.res \
             -o build/KIC8462852.exe \
             -lgdi32 -luser32 -lwinmm -lmsimg32
+
+      - name: check Windows 666 without Windows
+        run: |
+          # two gates that need no cross compiler:
+          #   1. the story: replay every transition and assert the rules
+          #   2. the payload: type-check the Windows half against a shim, so a
+          #      typo is a 5 second failure instead of a round trip
+          mkdir -p build
+          g++ -std=c++17 -O2 -I src -I tools tools/win666story.cpp \
+            -o build/win666story
+          ./build/win666story | tee build/win666-story.txt
+
+          g++ -std=c++17 -I tools/posix -I src -I tools \
+            -fsyntax-only tools/check_win666.cpp
+          g++ -std=c++17 -I tools/posix -I src -I tools -I build -I src/xp \
+            -fsyntax-only src/xp/main_xp.cpp
+          echo "::notice title=win666::story assertions pass, payload type-checks"
+
+      - name: render Windows 666 frames
+        run: |
+          # every scene is rasterised by the same drawing code the exe uses, so
+          # a frame that is wrong here is wrong on the screen
+          g++ -std=c++17 -O2 -I src -I tools tools/win666preview.cpp \
+            tools/pngwrite.cpp -o build/w666prev
+          ./build/w666prev build/win666 | tee build/win666/report.txt
 
       - name: check the XP bundle is current
         run: python3 tools/bundle_xp.py --check

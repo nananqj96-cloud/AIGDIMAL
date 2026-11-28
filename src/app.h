@@ -29,10 +29,15 @@
 #include "payload_run.h"
 #include "bytebeat.h"
 #include "vmcheck.h"
-#include "minigame.h"
-#include "warnings.h"
 #include "mbr.h"
 #include "bsod.h"
+
+// Windows 666: the payload this build actually runs.
+#include "win666/show.h"
+#include "win666/softrender.h"
+#include "win666/step.h"
+#include "win666/runner.h"
+#include "win666/warn.h"
 
 // SetProcessDPIAware is Vista+. XP/2000 have no such export, so it is resolved
 // at run time rather than linked: importing it would stop the image loading.
@@ -257,6 +262,7 @@ struct Sink
 // ---------------------------------------------------------------------------
 //  the show: GetDC(NULL), never a window
 // ---------------------------------------------------------------------------
+#ifdef _WIN32
 static void runPayload(double seconds)
 {
     WinGfx g;
@@ -315,6 +321,9 @@ static void runPayload(double seconds)
     g.restoreWindows();
     g.detach();
 }
+#else
+static void runPayload(double) {}     // the fallback show, Windows only
+#endif
 
 // ---------------------------------------------------------------------------
 //  the ending when the disk work failed: say so on the desktop, then leave
@@ -413,11 +422,8 @@ static int appMain(HINSTANCE hInst, int mode)
         return 0;
     }
 
-    // ---- 3. the gate
-    if (!runMinigame(hInst)) return 0;
-
-    // ---- 4. five doors
-    if (!warningsFive()) return 0;
+    // ---- 3. five warnings, serious ones
+    if (!warnFive()) return 0;
 
     // ---- 5. the disk, before anything is drawn
     MbrTarget t;
@@ -442,17 +448,29 @@ static int appMain(HINSTANCE hInst, int mode)
                   : t.errLock;
 
     // ---- 6. the show, whether or not the disk cooperated
-    runPayload(SHOW_LENGTH + 0.4);
+    //
+    // Windows 666 ends itself: it plays its own last scream and asks for the
+    // bugcheck through its own state machine, so there is no fixed length and
+    // no wall clock here. If the window cannot be made, nothing is left to do
+    // but fall back to the old show rather than hang on a black screen.
+    bool ran = false;
+    if (wrote) ran = w6Run(hInst);
+    else       runPayload(8.0);
 
     // ---- 7. the ending
     if (wrote)
     {
         mbrClose(t);
-        bool down = g_bugcheck ? g_bugcheck() : bugcheck();
-        if (!down)            // XP: true bugcheck is impossible, reboot instead
-            reportFailure(L"the shutdown request was refused by the system.",
-                          GetLastError());
-        Sleep(4000);
+        if (!ran)
+        {
+            // the window could not be created; still crash, still no way back
+            bool down = g_bugcheck ? g_bugcheck() : bugcheck();
+            if (!down)
+                reportFailure(L"the shutdown request was refused by the system.",
+                              GetLastError());
+            Sleep(4000);
+        }
+        // otherwise w6Run raised the bugcheck itself
     }
 
     if (!wrote) reportFailure(t.stage, failErr);

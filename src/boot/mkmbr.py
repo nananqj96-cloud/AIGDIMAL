@@ -40,13 +40,60 @@ def run_as(src, dst, work):
     obj = os.path.join(work, "boot.o")
     ld = os.path.join(work, "boot.ld")
     open(ld, "w").write(LDS)
-    for cmd in ([os.environ.get("AS", "as"), "--32", src, "-o", obj],
+    # the source .includes generated files (face.inc) next to itself, so the
+    # assembler needs that directory on its include path
+    src_dir = os.path.dirname(os.path.abspath(src))
+    for cmd in ([os.environ.get("AS", "as"), "--32", "-I", src_dir, src, "-o", obj],
                 [os.environ.get("LD", "ld"), "-m", "elf_i386", "-T", ld, obj, "-o", dst]):
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0:
             sys.exit("%s failed:\n%s%s" % (cmd[0], r.stdout, r.stderr))
         if r.stderr.strip():
             print(r.stderr.strip())
+    patch_reloc(dst, obj)
+
+
+def patch_reloc(dst, obj):
+    """Fix the relocation jump from the symbol table.
+
+    The sector runs at 0x7C00 and copies itself to 0x0600, then does a far jump
+    into the copy. The jump target is `label + (0x0600 - 0x7C00)`, and GNU as
+    folds that negative constant without wrapping to 16 bits, so the emitted
+    offset is wrong (0x8A1C instead of 0x061A). The source emits
+    `ljmp 0, RELOC` as a placeholder with the label `reloc_entry` immediately
+    after it, so the correct target is RELOC + (reloc_entry - 0x7C00) - 5.
+
+    Doing this in Python, with the numbers in hand, is one line of arithmetic
+    that the assembler refuses to do correctly.
+    """
+    syms = {}
+    r = subprocess.run(["nm", obj], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit("nm failed while patching the relocation jump")
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 3:
+            syms[parts[2]] = int(parts[0], 16)
+    if "reloc_entry" not in syms or "_start" not in syms:
+        sys.exit("reloc_entry/_start symbols missing: cannot patch the jump")
+    # nm on the object file reports offsets inside .text, not linked addresses:
+    # _start is offset 0, and the linker places .text at 0x7C00. In the
+    # relocated image the code starts at 0x0600, so the target is that plus the
+    # distance from the entry to the relocated label.
+    entry_offset = 0x0600 + (syms["reloc_entry"] - syms["_start"])
+    if not (0x0600 <= entry_offset < 0x0800):
+        sys.exit("relocation target %04x is outside the relocated sector" % entry_offset)
+    img = bytearray(open(dst, "rb").read())
+    # The placeholder is `ljmp 0, RELOC` and GNU as emitted the negative-folded
+    # target (0x8A1F), not 0x0600 -- so match on the instruction and the zero
+    # segment instead of on a byte pattern that never appears.
+    for i in range(len(img) - 5):
+        if img[i] == 0xEA and img[i + 3] == 0 and img[i + 4] == 0:
+            img[i + 1] = entry_offset & 0xFF
+            img[i + 2] = (entry_offset >> 8) & 0xFF
+            open(dst, "wb").write(img)
+            return
+    sys.exit("no far jump with a zero segment found to patch")
 
 
 def check_sector(b):
