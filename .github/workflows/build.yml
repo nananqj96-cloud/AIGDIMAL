@@ -45,7 +45,11 @@ jobs:
           file build/KIC8462852.exe
           # proves the import table has no file / registry / network / process /
           # boot-sector API in it. the build fails if that ever changes.
-          python3 tools/audit_imports.py build/KIC8462852.exe
+          python3 tools/audit_imports.py build/KIC8462852.exe | tee audit.txt
+          echo "### Import audit" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat audit.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: render shader preview sheet
         run: |

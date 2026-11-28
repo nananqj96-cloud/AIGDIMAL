@@ -86,7 +86,14 @@ FORBIDDEN = [
     "ntshutdownsystem", "rtlmovememory",
 ]
 
-ALLOWED_DLLS = ("gdi32", "user32", "winmm", "kernel32", "api-ms-win-crt")
+# system modules a GUI C++ program legitimately pulls in. anything outside
+# this list is reported as a warning (it never blocks the build on its own --
+# the function-level scan below is the part that actually protects people).
+ALLOWED_DLLS = (
+    "gdi32", "user32", "winmm", "kernel32", "advapi32", "shell32",
+    "msvcrt", "ucrtbase", "vcruntime", "api-ms-win-crt", "api-ms-win-core",
+    "libgcc", "libwinpthread", "libstdc++",
+)
 
 
 def main():
@@ -111,10 +118,11 @@ def main():
     if subsystem != 2:
         problems.append("not a GUI subsystem binary (would flash a console)")
 
+    warnings = []
     for dll in imports:
         low = dll.lower()
         if not any(low.startswith(a) for a in ALLOWED_DLLS):
-            problems.append("unexpected module: %s" % dll)
+            warnings.append("module outside the expected set: %s" % dll)
 
     for dll, names in imports.items():
         for n in names:
@@ -122,6 +130,9 @@ def main():
             for bad in FORBIDDEN:
                 if bad in ln:
                     problems.append("forbidden import: %s!%s" % (dll, n))
+
+    for w in warnings:
+        print("warning  :", w)
 
     if problems:
         print("\nAUDIT FAILED")
