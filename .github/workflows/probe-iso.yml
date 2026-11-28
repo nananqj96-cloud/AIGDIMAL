@@ -26,34 +26,19 @@ jobs:
       - name: the tool agrees with itself
         run: python3 tools/mk_iso.py selftest
 
-      - name: look at two subdirectories
+      - name: what is really in a subdirectory
         run: |
           python3 - <<'PY'
-          import struct, pathlib, sys
+          import pathlib, sys
           sys.path.insert(0, "tools")
           import mk_iso as M
           img = pathlib.Path("cd/TOS_Distro.ISO").read_bytes()
           fs = M.RedSea(img)
-          def note(t, m):
-              print(f"::notice title={t}::{' '.join(str(m).split())[:880]}")
           root = fs.dir_entries(fs.boot.root_blk, fs.dir_size(fs.boot.root_blk))
-          note("root-names", ", ".join(e.name for e in root))
-          for e in root:
-              note(f"attr-{e.name}", f"attr={e.attr:#06x} blk={e.blk} size={e.size}")
-          home = [e for e in root if e.name.upper() == "HOME"]
-          note("home", f"{len(home)} entries named HOME")
-          for blk, label in ((101, "0000Boot"), (28790, "Doc")):
-              raw = img[blk*512:(blk+1)*512]
-              note(f"first-{label}", raw[:128].hex())
-              for i in range(4):
-                  en = M.Entry.parse(raw[i*64:(i+1)*64])
-                  note(f"{label}[{i}]", f"attr={en.attr:#06x} name={en.name!r} blk={en.blk} size={en.size}")
-          if home:
-              hb = home[0].blk
-              note("home-block-first64", img[hb*512:hb*512+64].hex())
-              for i in range(min(6, home[0].size // 64)):
-                  en = M.Entry.parse(img[hb*512+i*64:hb*512+(i+1)*64])
-                  note(f"HOME[{i}]", f"attr={en.attr:#06x} name={en.name!r} blk={en.blk} size={en.size}")
+          home = [e for e in root if e.name.upper() == "HOME"][0]
+          print("::notice title=home|" + f"blk={home.blk} size={home.size} attr={home.attr:#06x}")
+          print("::notice title=home-first128::" + img[home.blk*512:home.blk*512+128].hex())
+          print("::notice title=b101-first128::" + img[101*512:101*512+128].hex())
           PY
 
       - name: report on the real image
