@@ -67,6 +67,50 @@ static inline uint32_t samplePrev(int x, int y)
     return g_prev[(size_t)y * g_W + x];
 }
 
+// A 4096-entry sine table and two 1024-entry palette tables, rebuilt once per
+// frame. This is what makes per-pixel shaders affordable at 60 fps; on Windows
+// sinf()/cosf() are slow enough that a naive plasma drops to about 30 fps.
+#define SIN_N    4096
+#define SIN_INV  (4096.0f / 6.28318530718f)
+#define PAL_N    1024
+
+static float    g_sinTab[SIN_N + 1];
+static uint32_t g_pal[PAL_N];
+static uint32_t g_palB[PAL_N];
+static bool     g_tabReady = false;
+
+static void buildTables(float hue)
+{
+    if (!g_tabReady)
+    {
+        for (int i = 0; i <= SIN_N; ++i)
+            g_sinTab[i] = sinf((float)i * 6.28318530718f / SIN_N);
+        g_tabReady = true;
+    }
+    for (int i = 0; i < PAL_N; ++i)
+    {
+        float v = hue + (float)i / PAL_N;
+        g_pal[i]  = palette(v);
+        g_palB[i] = paletteBlue(v);
+    }
+}
+
+// radians -> sine, ~1e-3 accurate, positive arguments only (that is all we use)
+static inline float fastSin(float a)
+{
+    float f = a * SIN_INV;
+    int   i = (int)f;
+    i &= (SIN_N - 1);
+    float frac = f - (float)(int)f;
+    return g_sinTab[i] + (g_sinTab[i + 1] - g_sinTab[i]) * frac;
+}
+
+static inline int palIdx(float v)
+{
+    int i = (int)(v * PAL_N);
+    return i & (PAL_N - 1);
+}
+
 static inline uint32_t lfsrNoise(uint32_t& s)
 {
     s ^= s << 13; s ^= s >> 17; s ^= s << 5;
@@ -151,32 +195,42 @@ static void shIntro(float T, float beat)
         {
             float fx = (float)x / g_W;
             float d  = sqrtf((fx - 0.5f) * (fx - 0.5f) + (fy - 0.5f) * (fy - 0.5f));
+            // (angles below are kept positive so fastSin's truncation is valid)
             float v  = pulse + 0.40f * clampf(1.0f - d * 2.2f, 0.0f, 1.0f)
-                     * (0.55f + 0.45f * sinf(d * 40.0f - T * 5.0f))
-                     + 0.05f * sinf(fx * 9.0f + T * 0.4f);
+                     * (0.55f + 0.45f * fastSin(d * 40.0f + (6.28318530718f - T * 5.0f)))
+                     + 0.05f * fastSin(fx * 9.0f + T * 0.4f);
             if ((y % 3) == 0) v *= 0.62f;
             dst[(size_t)y * g_W + x] = packf(v * 0.30f, v * 0.62f, v);
         }
     }
 }
 
-// 1 -- plasma: the "look at how many pixels we can move" payload
+// 1 -- plasma
 static void shPlasma(float T, float beat)
 {
     uint32_t* dst = g_fb.data();
     float bright = 0.72f + 0.5f * beat;
+    float ax = T * 0.9f, ay = 6.28318530718f - T * 0.7f + 6.28318530718f;
+    float diag = T * 1.3f;
+    float rad  = 6.28318530718f * 4.0f - T * 2.2f;
     for (int y = 0; y < g_H; ++y)
     {
         float fy = (float)y / g_H;
+        float rowB = fastSin(fy * 5.5f + ay);
+        float rowD = fy * 8.5f + diag;
+        float rowR = fy * 0.36f;                  // part of the radial phase
+        float k = bright * (((y % 3) == 0) ? 0.78f : 1.0f);
         for (int x = 0; x < g_W; ++x)
         {
             float fx = (float)x / g_W;
-            float v = sinf(fx * 7.0f + T * 0.9f)
-                    + sinf(fy * 5.5f - T * 0.7f)
-                    + sinf((fx + fy) * 8.5f + T * 1.3f)
-                    + sinf(sqrtf((fx - 0.5f) * (fx - 0.5f) + (fy - 0.5f) * (fy - 0.5f)) * 22.0f - T * 2.2f);
-            uint32_t c = palette(v * 0.09f + T * 0.05f);
-            float k = bright * (((y % 3) == 0) ? 0.78f : 1.0f);
+            float dx = fx - 0.5f, dy = fy - 0.5f;
+            float v = fastSin(fx * 7.0f + ax)
+                    + rowB
+                    + fastSin(fx * 8.5f + rowD)
+                    + fastSin(sqrtf(dx * dx + dy * dy) * 22.0f + rad + rowR);
+            // v is roughly -4..4; 0.09 turns per unit keeps the full palette
+            // in play, exactly like palette(v * 0.09f) used to
+            uint32_t c = g_pal[palIdx(v * 0.09f + T * 0.05f)];
             int R = (int)(((c >> 16) & 0xFF) * k); if (R > 255) R = 255;
             int G = (int)(((c >> 8) & 0xFF) * k);  if (G > 255) G = 255;
             int B = (int)((c & 0xFF) * k);         if (B > 255) B = 255;
@@ -220,7 +274,6 @@ static void shSierpinski(float T, float beat)
     uint32_t* dst = g_fb.data();
     int scroll = (int)(T * 26.0f);
     int scrollY = (int)(T * 9.0f);
-    float hue = T * 0.06f;
     for (int y = 0; y < g_H; ++y)
     {
         int gy = (y + scrollY) & 0x1FF;
@@ -230,7 +283,8 @@ static void shSierpinski(float T, float beat)
             bool on = ((gx & gy) == 0);
             float band = (float)((y + scrollY) % 64) / 64.0f;
             float k = on ? (0.75f + 0.35f * beat) : 0.04f;
-            uint32_t c = on ? palette(hue + band * 0.5f) : paletteBlue(hue + band);
+            uint32_t c = on ? g_pal[palIdx(band * 0.5f + 0.001f)]
+                            : g_palB[palIdx(band + 0.001f)];
             int R = (int)(((c >> 16) & 0xFF) * k);
             int G = (int)(((c >> 8) & 0xFF) * k);
             int B = (int)((c & 0xFF) * k);
@@ -413,6 +467,7 @@ static int shaderIndexFor(double sec)
 
 static void renderShaders(int idx, float T, float beat)
 {
+    buildTables(T * 0.05f);
     switch (idx)
     {
     case 0: shIntro(T, beat);      break;

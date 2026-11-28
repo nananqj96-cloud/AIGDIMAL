@@ -44,7 +44,7 @@
 //  timing
 // ---------------------------------------------------------------------------
 static const double WATCHDOG    = 95.0;     // absolute "it cannot outlive this"
-static const float  MASTER_GAIN = 0.30f;    // keep it polite for headphones
+static const float  MASTER_GAIN = 0.40f;    // keep it polite for headphones
 
 // ---------------------------------------------------------------------------
 //  globals
@@ -429,7 +429,7 @@ static void payload()
         // ---- title / credits cards
         if (sec < 3.2)
         {
-            int fade = (int)clampi((int)(sec * 255.0f) * 3, 0, 255);
+            int fade = (int)clampi((int)(sec * 90.0f), 0, 255);
             drawTextLine(g_dc, L"KIC 8462852", g_scrnW / 2, g_scrnH / 2,
                          g_scrnH / 8, RGB(fade, fade, 255), L"Impact", FW_BLACK);
             drawTextLine(g_dc, L"a GDI-ware in one act", g_scrnW / 2,
@@ -477,9 +477,14 @@ static void payload()
     destroyOverlay();
     SetThreadExecutionState(ES_CONTINUOUS);
 
-    // even though we never painted on the desktop DC, ask Windows for a clean
-    // repaint so the desktop is pristine the instant we exit
-    RedrawWindow(nullptr, nullptr, nullptr,
+    // even though we never painted on the desktop DC, ask Windows to repaint
+    // the area we covered, so the desktop is pristine the instant we exit
+    RECT covered;
+    covered.left   = g_scrnX;
+    covered.top    = g_scrnY;
+    covered.right  = g_scrnX + g_scrnW;
+    covered.bottom = g_scrnY + g_scrnH;
+    RedrawWindow(nullptr, &covered, nullptr,
                  RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
