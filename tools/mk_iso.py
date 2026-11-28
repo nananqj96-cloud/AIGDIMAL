@@ -373,12 +373,18 @@ def cmd_add(a):
     if not files:
         raise SystemExit(f"no .HC files in {a.src}")
     if a.autoboot:
-        old = next((e for e in keep if e.name.upper() == "STARTOS.HC"), None)
-        if old is None:
-            raise SystemExit("no StartOS.HC on the CD to replace")
+        # The distro ships StartOS.HC.Z -- compressed -- so there is no plain
+        # boot script on the CD to append to.  The plain one is kept in the
+        # repo (foxxy/iso/StartOS.HC, from the same TempleOS archive), so the
+        # ISO is a pure function of this repo plus the distro image.
+        plain = pathlib.Path(a.startos)
+        if not plain.exists():
+            raise SystemExit(f"no boot script at {plain}")
         files["STARTOS.HC"] = hooked_startos(
-            fs.read(old), a.autoboot_target, a.autoboot_call)
+            plain.read_bytes(), a.autoboot_target, a.autoboot_call)
         keep = [e for e in keep if e.name.upper() != "STARTOS.HC"]
+        if not any(e.name.upper() == "STARTOS.HC.Z" for e in keep):
+            print("  note: the CD has no StartOS.HC.Z; the plain file is new")
 
     taken = {e.name.upper() for e in keep}
     clash = [n for n in files if n in taken]
@@ -621,6 +627,8 @@ def main():
                    help="replace StartOS.HC so the CD boots into foxxyOS")
     b.add_argument("--autoboot-target", default="FOXXYMAIN.HC")
     b.add_argument("--autoboot-call", default="FoxxyBoot")
+    b.add_argument("--startos", default="foxxy/iso/StartOS.HC",
+                   help="the uncompressed boot script to hook")
     b.set_defaults(fn=cmd_add)
 
     v = sub.add_parser("verify"); v.add_argument("iso"); v.add_argument("out")
