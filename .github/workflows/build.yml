@@ -1,0 +1,21 @@
+name: Build VITREX
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build standalone executable
+        shell: cmd
+        run: cl /nologo /W4 /O2 /MT /D_CRT_SECURE_NO_WARNINGS src\main.c /Fe:VITREX.exe /link /SUBSYSTEM:WINDOWS
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: VITREX-windows
+          path: VITREX.exe
+          if-no-files-found: error
