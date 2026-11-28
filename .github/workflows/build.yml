@@ -94,7 +94,7 @@ jobs:
           i686-w64-mingw32-g++ -std=c++17 -O2 -mwindows \
             -Wall -Wextra -Wno-unused-parameter \
             -static -static-libgcc -static-libstdc++ \
-            -Isrc/xp/deps -Isrc/xp -Ibuild \
+            -Isrc/xp/deps -Isrc/xp -Isrc -Ibuild \
             -Wl,--subsystem,windows \
             -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1 \
             src/xp/main_xp.cpp build/xp/dx_xp.res \
