@@ -490,6 +490,22 @@ not exist any more.</li>
 </ul>
 </div>
 
+<h2>the iso</h2>
+<p class="intro">A single bootable image: the TempleOS distro CD (public domain) with
+these seven HolyC files in its root directory, which is where TempleOS loads from.
+Boot it in a VM, then type two lines:</p>
+<pre>#include "::/FOXXYMAIN.HC"
+FoxxyBoot;</pre>
+<p class="intro">The CD's files are not in ISO9660 — they are in RedSea, TempleOS's own
+filesystem — and the image has no free block to give, so the sources and a new root
+directory are appended past the last block and the boot block's <code>sects</code> grows
+to cover them. Nothing the distro shipped moves: the build proves it by comparing every
+block that was in use before against the result, and reports eleven changed bytes, all in
+the boot block and the ISO9660 volume descriptor.</p>
+<p class="intro"><a href="https://github.com/nananqj96-cloud/AIGDIMAL/releases">foxxyOS.iso,
+and the boot screenshot, are release assets</a> — built and verified by
+<code>tools/mk_iso.py</code> on every push that touches the source.</p>
+
 <h2>the same tutorial, off the machine</h2>
 <p class="intro">If you would rather read it in a document, or keep it:
 <a href="tutorial.md">tutorial.md</a> is the same text as this page. The rendering

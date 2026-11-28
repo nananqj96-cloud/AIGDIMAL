@@ -25,7 +25,26 @@ If the image uses partitions rather than a bare filesystem, add the offset:
     mcopy -i "$IMG@@1M" ...        # 1 MiB offset
     # or:   mpartition -i "$IMG"   to see the layout first
 
-## Getting in
+## Or skip this: boot the ISO
+
+`foxxyOS.iso` is the distro CD with these seven files already in its **root**
+directory -- so there is no copying to do, and no `/Home` to find:
+
+    #include "::/FOXXYMAIN.HC"
+    FoxxyBoot;
+
+It is a release asset. `tools/mk_iso.py` builds it and `verify` proves nothing
+the distro shipped was moved; `.github/workflows/foxxy-iso.yml` runs that on
+every change to these sources and films the result booting in QEMU.
+
+The CD stores files in RedSea, not ISO9660, and it has no free block to give --
+`sects` ends exactly where the last distro file ends, and the allocation bitmap
+covers only bits 0..32767 of a 33,783-block area. So the sources and a new root
+directory go past the old end and `sects` grows to cover them. That also means
+the root, not `/Home`, is where the files must go: `#include` from the root
+needs no directory convention this tool would have to get right blind.
+
+## Getting in, the other way
 
 Once booted, at any HolyC prompt:
 
