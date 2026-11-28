@@ -57,6 +57,52 @@ bool splitPair(const std::string& s, std::string& left, std::string& right)
     return !left.empty();
 }
 
+// A line is a run of `word:value` pairs, and a value runs until the next place
+// where a known word starts. That is what lets `text:Press enter` be a sentence
+// while `inside:a button=b` on one line is still two words: no sentence uses
+// "button:" in the middle by accident.
+bool splitPairs(const std::string& s, std::vector<std::pair<std::string, std::string>>& out)
+{
+    static const char* kWords[] = {
+        "text", "at", "size", "src", "w", "h", "x", "y", "title", "name",
+        "button", "label", "textbox", "image", "video", "3d",
+        "ifclick", "custompopupcontent", "inside", "createwindow",
+    };
+    size_t i = 0;
+    out.clear();
+    while (true) {
+        while (i < s.size() && std::isspace((unsigned char)s[i])) ++i;
+        if (i >= s.size()) break;
+        size_t c = s.find_first_of(":=", i);
+        size_t sp = s.find(' ', i);
+        if (c == std::string::npos) return false;
+        if (sp != std::string::npos && sp < c) return false;
+        std::string key = lower(trim(s.substr(i, c - i)));
+        if (key.empty()) return false;
+        // the value: to the end of the line, or to the next `knownword:`
+        size_t end = s.size();
+        for (const char* w : kWords) {
+            std::string pat = std::string(" ") + w;
+            size_t from = c + 1;
+            while ((from = s.find(pat, from)) != std::string::npos) {
+                size_t after = from + pat.size();
+                if (after < s.size() && (s[after] == ':' || s[after] == '=')) {
+                    if (from < end) end = from;
+                    break;
+                }
+                ++after;
+                from = after;
+            }
+        }
+        std::string val = trim(s.substr(c + 1, end - c - 1));
+        if (val.size() >= 2 && val.front() == '"' && val.back() == '"')
+            val = val.substr(1, val.size() - 2);
+        out.emplace_back(key, val);
+        i = end;
+    }
+    return !out.empty();
+}
+
 // "inside:test button=test" -> "test button=test". The separator after the
 // keyword is optional and either character, because both are "means".
 std::string afterWord(const std::string& s, size_t keywordLen)
@@ -403,12 +449,12 @@ private:
     // the same properties a widget can have on indented lines, applied inline
     static void applyProps(Widget& wg, const std::string& rest, int)
     {
-        std::istringstream is(rest);
-        std::string tok;
-        while (is >> tok)
+        std::vector<std::pair<std::string, std::string>> pairs;
+        if (!splitPairs(rest, pairs)) return;
+        for (auto& kv : pairs)
         {
-            std::string a, b;
-            if (!splitPair(tok, a, b)) continue;
+            const std::string& a = kv.first;
+            const std::string& b = kv.second;
             if (a == "text") wg.text = b;
             else if (a == "src") wg.src = b;
             else if (a == "w") wg.w = atoi(b.c_str());
