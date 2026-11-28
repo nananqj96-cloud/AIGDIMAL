@@ -48,17 +48,20 @@ $(BUILD)/KIC8462852.exe: src/kic8462852.cpp
 	       -o $@ -lgdi32 -luser32 -lwinmm -lmsimg32
 
 # ---- Windows XP / 2000 edition: 32-bit image, subsystem 5.01
-# mingw's -m32 needs the 32-bit libstdc++ (g++-mingw-w64-i686 on debian)
+# needs the i686 toolchain (g++-mingw-w64-i686 on debian), not x86_64 -m32
+XP_CXX ?= i686-w64-mingw32-g++
+XP_RC  ?= i686-w64-mingw32-windres
+XP_LIBS = -lgdi32 -luser32 -lwinmm -lmsimg32 -ladvapi32
 xp: $(BUILD)/xp/KIC8462852DX-xp.exe
 $(BUILD)/xp/KIC8462852DX-xp.exe: src/xp/main_xp.cpp src/xp/launch_xp.h $(BUILD)/xp/mbr_blob.h
 	@mkdir -p $(BUILD)/xp
 	$(PYTHON) tools/bundle_xp.py --check
-	$(RC) -I src src/kic8462852dx_xp.rc -O coff -o $(BUILD)/xp/dx_xp.res
-	$(CXX) -m32 $(CXXFLAGS) -Isrc/xp/deps -Isrc/xp -I$(BUILD)/xp \
+	$(XP_RC) -I src src/kic8462852dx_xp.rc -O coff -o $(BUILD)/xp/dx_xp.res
+	$(XP_CXX) $(CXXFLAGS) -Isrc/xp/deps -Isrc/xp -I$(BUILD)/xp \
 	       -Wl,--subsystem,windows \
 	       -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1 \
 	       src/xp/main_xp.cpp $(BUILD)/xp/dx_xp.res \
-	       -o $@ $(LDLIBS)
+	       -o $@ $(XP_LIBS)
 
 $(BUILD)/xp/mbr_blob.h: src/xp/xpboot.asm src/boot/mkmbr.py
 	@mkdir -p $(BUILD)/xp
