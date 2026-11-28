@@ -658,9 +658,15 @@ function shellKey(e, t) {
 // what the line under the cursor is, live.
 function openEditor(which) {
   const isPfox = which === "pfox";
+  const name = isPfox ? "PFoxEd" : "HolyCEd";
+  // F2 twice should bring the editor you already have forward, not stack a
+  // second copy in exactly the same place, where it looks like nothing
+  // happened at all.
+  const open = tasks.find(t => t.kind === "editor" && t.name === name);
+  if (open) { raise(open); redraw(); return open; }
   const src = isPfox ? SAMPLE_PFOX : SAMPLE_HOLYC;
   const t = spawn({
-    name: isPfox ? "PFoxEd" : "HolyCEd",
+    name,
     x: isPfox ? 40 : 70, y: isPfox ? 306 : 100,
     w: 560, h: 152,
     fg: WHITE, bg: BLACK, border: LTPURPLE, titleBg: PURPLE, titleFg: WHITE,
@@ -872,6 +878,9 @@ function widgetClick(t, mx, my) {
 
 // ---------------------------------------------------------------- tutorial --
 function openTutorial(which) {
+  const want = (which === "pfox" ? "pfox" : "HolyC") + " Tutorial";
+  const open = tasks.find(t => t.kind === "doc" && t.name === want);
+  if (open) { raise(open); redraw(); return open; }
   const t = spawn({
     name: which === "pfox" ? "pfox Tutorial" : "HolyC Tutorial",
     x: 60, y: 60, w: 520, h: 360, fg: BROWN, bg: BLACK,

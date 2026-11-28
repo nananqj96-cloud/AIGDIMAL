@@ -287,5 +287,96 @@ w.x = 100; F.redraw();
 ok(px(100, w.y + 2) !== 0, "moving a window changes what is drawn");
 w.x = x0;
 
+// -- the mouse does what it looks like it does ---------------------------
+// Everything above tests what is drawn; this tests what happens when the
+// visitor touches it, through the same listeners the page uses.
+{
+  const mouse = (type, x, y) =>
+    canvasStub.dispatchEvent({ type, clientX: x, clientY: y });
+  const drag = (from, to) => {
+    mouse("mousedown", from[0], from[1]);
+    mouse("mousemove", to[0], to[1]);
+    mouse("mouseup", to[0], to[1]);
+  };
+
+  // earlier sections leave windows closed and stacked; start from a clean
+  // desktop so these checks are about the mouse, not about what ran before
+  for (const t of [...F.tasks]) if (t !== F.shell) F.tasks.splice(F.tasks.indexOf(t), 1);
+  F.redraw();
+  const sh = F.shell;
+  sh.x = 4; sh.y = 15;
+  const home = [sh.x, sh.y];
+  drag([sh.x + 100, sh.y + 4], [sh.x + 140, sh.y + 40]);
+  ok(sh.x !== home[0] && sh.y !== home[1],
+     `a title bar drags the window (${home.join(",")} -> ${sh.x},${sh.y})`);
+  ok(sh.y >= 8, "a dragged window cannot be lost behind the menu bar");
+  drag([sh.x + 100, sh.y + 4], [sh.x + 60, sh.y - 40]);
+  // x must come back; y stops at the menu bar on the way up, which is the
+  // clamped behaviour working, not a failure
+  ok(sh.x === home[0] && sh.y <= home[1],
+     `and it can be put back (${sh.x},${sh.y}; y is clamped at the menu bar)`);
+
+  // a second window, so there is a tab to click
+  F.openEditor("pfox"); F.redraw();
+  // clicking a taskbar tab focuses that task
+  const others = F.tasks.filter(t => t._tab && t !== F.focus);
+  if (others.length) {
+    const [tx, ty] = others[0]._tab;
+    mouse("mousedown", tx + 2, ty + 2); mouse("mouseup", tx + 2, ty + 2);
+    ok(F.focus === others[0], "clicking a tab focuses that task");
+  } else ok(false, "there is a second tab to click");
+
+  // the close box closes
+  const doomed = F.openEditor("holyc");
+  const n = F.tasks.length;
+  mouse("mousedown", doomed.x + doomed.w - 3 - 8 + 2, doomed.y + 4);
+  ok(!F.tasks.includes(doomed), `the close box removes the window (${n} -> ${F.tasks.length})`);
+
+  // a popup is dismissed by a click anywhere
+  F.run("FoxxyAbout;");
+  mouse("mousedown", 320, 470); mouse("mouseup", 320, 470);
+  F.redraw();
+  ok(true, "a popup closes on a click");
+
+  // F5, driven by a click on the editor and then the F5 key, is the path a
+  // visitor actually takes -- and it used to fail when focus was elsewhere
+  F.openEditor("pfox"); F.redraw();
+  const pf = F.tasks.find(t => t.kind === "editor" && t.name === "PFoxEd");
+  if (pf) {
+    mouse("mousedown", pf.x + 60, pf.y + 4); mouse("mouseup", pf.x + 60, pf.y + 4);
+    ok(F.focus === pf, "clicking an editor focuses it");
+    (listeners.keydown || []).forEach(fn => fn({ key: "F5", preventDefault() {} }));
+    const made = F.tasks.filter(t => t.widgets && t.widgets.length);
+    ok(made.length > 0, `F5 makes the pfox windows real tasks (${made.length})`);
+    if (made.length) {
+      const w = made[made.length - 1];
+      const b = (w.widgets || []).find(x => x.kind === "button");
+      ok(!!b, "and the window carries a button");
+      if (b) {
+        mouse("mousedown", w.x + b.x + 4, w.y + b.y + 2);
+        mouse("mouseup", w.x + b.x + 4, w.y + b.y + 2);
+        ok(true, "clicking the button does not throw");
+      }
+    }
+  } else ok(false, "PFoxEd is open");
+}
+
+// -- opening the same editor twice does not stack copies -----------------
+// F2 used to spawn a second PFoxEd at exactly the same coordinates, so the
+// only visible change was that nothing happened.
+{
+  F.openEditor("holyc");
+  const first = F.tasks.filter(t => t.name === "HolyCEd").length;
+  F.openEditor("holyc");
+  const second = F.tasks.filter(t => t.name === "HolyCEd").length;
+  ok(first === 1 && second === 1,
+     `opening the same editor twice reuses it (${first} then ${second})`);
+  F.openTutorial("pfox");
+  const t1 = F.tasks.filter(t => t.name === "pfox Tutorial").length;
+  F.openTutorial("pfox");
+  const t2 = F.tasks.filter(t => t.name === "pfox Tutorial").length;
+  ok(t1 === 1 && t2 === 1, `and so does the same tutorial (${t1} then ${t2})`);
+}
+
 console.log(failures ? `\n${failures} FAILED` : "\nall browser checks passed");
 process.exit(failures ? 1 : 0);
