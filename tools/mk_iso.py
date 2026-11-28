@@ -79,7 +79,8 @@ def stage1_fields(img):
     if blk_hi != 0 or cnt == 0 or cnt > 64 or shift > 3:
         raise SystemExit(f"stage 1 fields look wrong at {lo}: "
                          f"{blk_lo} {blk_hi} {cnt} {shift}")
-    return dict(at=lo, blk_lo=blk_lo, blk_hi=blk_hi, cnt=cnt, shift=shift)
+    return dict(at=lo, blk_lo=blk_lo, blk_hi=blk_hi, cnt=cnt, shift=shift,
+                around=bytes(img[at - 8:lo + 24]).hex())
 
 
 class Boot:
@@ -542,6 +543,8 @@ def cmd_verify(a):
         fails.append("stage 1 shift does not match the filesystem")
     if f_a != f_b:
         fails.append("stage 1 patch fields changed")
+    if fails:
+        print(f"stage 1 at {f_a['at']}: ...{f_a['around']}...")
     print(f"boot path     catalog -> sector {struct.unpack_from('<I', cat, 40)[0]}; "
           f"stage 1 loads sector {got_sector}, count {f_a['cnt']}, "
           f"shift {f_a['shift']} -- fields unchanged since the distro")
