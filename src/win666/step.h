@@ -19,8 +19,9 @@
 #include "show.h"
 
 // durations in ms
-static const int INSTALL_MS      = 24000;
-static const int INSTALL_ASK_MS  = 11000;
+static const int INSTALL_TAIL_MS = 10000;  // from YES to the desktop
+static const int INSTALL_MIN_MS  = 22000;  // 50% + the tail: the floor on a real run
+static const int INSTALL_ASK_MS  = 12000;
 static const int STORY_MS        = 9000;
 static const int DOOR_KNOCK_MS   = 6000;
 static const int DOOR_TEXT_MS    = 3000;
@@ -194,21 +195,33 @@ static inline void w666Step(W666& s, int dtMs, StepOut& o)
     {
     case W6_INSTALL:
     {
-        s.installPct = s.stageMs * 100 / INSTALL_MS;
-        if (s.installPct > 100) s.installPct = 100;
+        // 0-50 % over the first INSTALL_ASK_MS, then 50-99 % while the dialog is
+        // up, then the tail after YES. The bar never reaches 100 before the
+        // desktop, because 100 % is the joke this installer is not making.
+        int pct;
+        if (s.stageMs < INSTALL_ASK_MS)
+            pct = s.stageMs * 50 / INSTALL_ASK_MS;
+        else if (!s.installDismissed)
+            pct = 50 + (s.stageMs - INSTALL_ASK_MS) * 49 / 40000;
+        else
+            pct = 50 + (s.stageMs - INSTALL_ASK_MS) * 49 / INSTALL_TAIL_MS;
+        if (pct > 99) pct = 99;
+        s.installPct = pct;
         if (s.installPct >= 50 && !s.installRed)
         {
             s.installRed = true;
             s.flash = 160;
             stepFire(o, CUE_CHIME);
         }
-        if (s.installRed && !s.installAsked && s.stageMs > INSTALL_ASK_MS)
+        if (s.installRed && !s.installAsked && s.stageMs >= INSTALL_ASK_MS)
         {
             s.installAsked = true;
             s.installNoVisible = true;
             s.installCloseVisible = true;
         }
-        if (s.stageMs >= INSTALL_MS)
+        // the installer only finishes once the question has been answered
+        if (s.installDismissed &&
+            s.stageMs >= INSTALL_ASK_MS + INSTALL_TAIL_MS)
         {
             s.notesOpen = false;
             s.go(W6_DESKTOP);

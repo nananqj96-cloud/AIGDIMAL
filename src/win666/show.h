@@ -206,12 +206,12 @@ static inline void drawInstaller(Canvas& c, W666& s)
     }
 
     // details block, up out of the way of the dialog that lands at the centre
-    c.put(76, 352, red ? L"ERROR 666: the installer has stopped responding."
+    c.put(76, 510, red ? L"ERROR 666: the installer has stopped responding."
                        : L"installing features...", ink, FONT_UI_BOLD);
-    c.put(76, 380, red ? L"windows666.wim is corrupt at offset 0x666."
+    c.put(76, 538, red ? L"windows666.wim is corrupt at offset 0x666."
                        : L"   Windows Media Player  (skipped)", red ? px(0xD0, 0x98, 0x98) : px(0x60, 0x60, 0x60), FONT_MONO);
-    c.put(76, 402, red ? L"continuing anyway." : L"   Internet Explorer 8  (removed)", red ? px(0xD0, 0x98, 0x98) : px(0x60, 0x60, 0x60), FONT_MONO);
-    c.put(76, 424, red ? L"the rest of the files are already installed."
+    c.put(76, 560, red ? L"continuing anyway." : L"   Internet Explorer 8  (removed)", red ? px(0xD0, 0x98, 0x98) : px(0x60, 0x60, 0x60), FONT_MONO);
+    c.put(76, 582, red ? L"the rest of the files are already installed."
                        : L"   games                 (removed)", red ? px(0xD0, 0x98, 0x98) : px(0x60, 0x60, 0x60), FONT_MONO);
     c.put(76, s.H - 160, red ? L"do not restart. do not look away." : L"estimated time remaining: 666 seconds",
           red ? px(0xC8, 0x50, 0x50) : px(0x80, 0x80, 0x80), FONT_UI);

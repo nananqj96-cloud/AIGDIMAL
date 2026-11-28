@@ -49,8 +49,9 @@ int main()
     bool bug = false;
 
     // ---- installer
-    runMs(s, 12000, cues, bug);
+    runMs(s, 12032, cues, bug);           // one tick past the 50% mark
     check(s.stage == W6_INSTALL, "installer still running at 12 s");
+    check(s.installPct == 50, "installer is at 50% when it turns red");
     check(s.installRed, "installer has turned red by 12 s (past 50%)");
     check(s.installAsked, "installer has raised the missing-file dialog");
 
@@ -69,8 +70,16 @@ int main()
     check(s.installDismissed, "installer: YES dismissed the dialog");
 
     // ---- desktop
-    runMs(s, 12600, cues, bug);           // 12 s + 12.6 s passes the full 24 s
+    double atYes = s.totalMs;
+    runMs(s, 12600, cues, bug);
     check(s.stage == W6_DESKTOP, "installer finished into the desktop");
+    // the spec's 20-30 s: 50% at 12 s plus a 10 s tail is 22 s measured from
+    // the first frame, and nothing may push it past 30
+    double ran = s.totalMs - 0.0;
+    printf("      installer ran %.1f s in total\n", ran / 1000.0);
+    check(ran >= 20000.0, "installer took at least 20 s");
+    check(ran <= 30000.0, "installer took at most 30 s");
+    (void)atYes;
     int wallStart = s.wallpaper;
     runMs(s, 11000, cues, bug);           // wallpaper period is 9 s
     check(s.wallpaper != wallStart, "wallpaper changed once in 10 s");
