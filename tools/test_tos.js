@@ -378,5 +378,43 @@ w.x = x0;
   ok(t1 === 1 && t2 === 1, `and so does the same tutorial (${t1} then ${t2})`);
 }
 
+// -- the one-file build is the thing that gets hosted, so run that too -----
+// foxxyos.html is index.html with the script inlined.  A stale or mangled
+// inline copy would pass every check above and fail in the browser, so it
+// gets its own context and its own boot.
+{
+  const single = fs.readFileSync(path.join(here, "site/tos/foxxyos.html"), "utf8");
+  const inline = /<script>\n([\s\S]*?)\n<\/script>/.exec(single);
+  ok(!!inline, "the one-file build carries its script inline");
+  if (inline) {
+    const script = fs.readFileSync(path.join(here, "site/tos/tos.js"), "utf8");
+    ok(inline[1] === script, "and it is the current tos.js, byte for byte");
+    ok(!/<script src=/.test(single), "with no external script left to fetch");
+
+    const data2 = { data: new Uint8ClampedArray(W * H * 4), width: W, height: H };
+    const c2 = {
+      width: W, height: H, style: {}, tabIndex: 0,
+      getContext: () => ({ imageSmoothingEnabled: false,
+        createImageData: () => data2, putImageData: () => {} }),
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: W, height: H }),
+      addEventListener() {}, dispatchEvent() {}, focus() {},
+    };
+    const sandbox = { performance: { now: () => Date.now() },
+      requestAnimationFrame: fn => fn(), setInterval: () => 0,
+      document: { getElementById: () => c2 } };
+    sandbox.window = sandbox;
+    const c2ctx = vm.createContext(sandbox);
+    let booted = false;
+    try {
+      vm.runInContext(inline[1], c2ctx, { filename: "foxxyos.html" });
+      c2ctx.FOXY.start(c2);
+      booted = !!c2ctx.FOXY.shell;
+    } catch (e) {
+      console.log("    (inline script threw: " + e.message + ")");
+    }
+    ok(booted, "and the inlined machine boots on its own");
+  }
+}
+
 console.log(failures ? `\n${failures} FAILED` : "\nall browser checks passed");
 process.exit(failures ? 1 : 0);

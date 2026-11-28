@@ -19,7 +19,9 @@ import argparse, json, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / "site/tos/tos.src.js"      # the template
-OUT = ROOT / "site/tos/tos.js"          # what the browser loads
+OUT = ROOT / "site/tos/tos.js"          # the script, for reading and for tests
+PAGE = ROOT / "site/tos/index.html"     # the page shell
+SINGLE = ROOT / "site/tos/foxxyos.html" # page and script in one file, for hosting
 FONT_JS = ROOT / "build/tos/font.js"
 TUT_PFOX = ROOT / "build/tos/tutorial_pfox.txt"
 TUT_HOLYC = ROOT / "build/tos/tutorial_holyc.txt"
@@ -146,20 +148,44 @@ def build():
     return src
 
 
+def build_single(script):
+    """The page and its script as one file.
+
+    Vercel's deploy-from-files path cannot carry a second file, and a single
+    HTML file can be opened from disk, mailed, or served from anywhere.  The
+    script goes in a script tag; it contains no "</script" of its own, which
+    is checked rather than assumed.
+    """
+    if "</script" in script.lower():
+        sys.exit("tos.js contains </script; inlining it would break the page")
+    page = PAGE.read_text()
+    tag = '<script src="tos.js"></script>'
+    if tag not in page:
+        sys.exit(f"the page no longer loads tos.js with {tag!r}")
+    note = ("<!-- one file: the page and the machine.  built by tools/build_tos.py\n"
+            "     from site/tos/index.html + site/tos/tos.js -- do not edit. -->\n")
+    return page.replace(tag, "<script>\n" + script + "\n</script>") \
+               .replace("<!doctype html>\n", "<!doctype html>\n" + note, 1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
     new = build()
+    single = build_single(new)
     if a.check:
-        old = OUT.read_text() if OUT.exists() else ""
-        if old != new:
-            sys.exit("site/tos/tos.js is stale -- run tools/build_tos.py")
-        print("tos.js is current")
+        stale = [p for p, want in ((OUT, new), (SINGLE, single))
+                 if (p.read_text() if p.exists() else "") != want]
+        if stale:
+            names = ", ".join(str(p.relative_to(ROOT)) for p in stale)
+            sys.exit(f"{names} stale -- run tools/build_tos.py")
+        print("tos.js and foxxyos.html are current")
     else:
         OUT.write_text(new)
-        print(f"wrote {OUT.relative_to(ROOT)} from {SRC.relative_to(ROOT)} "
-              f"({len(new)} bytes, {new.count(chr(10))} lines)")
+        SINGLE.write_text(single)
+        print(f"wrote {OUT.relative_to(ROOT)} ({len(new)} bytes) and "
+              f"{SINGLE.relative_to(ROOT)} ({len(single)} bytes, one file)")
 
 
 if __name__ == "__main__":
