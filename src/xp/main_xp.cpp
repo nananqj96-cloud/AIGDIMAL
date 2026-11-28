@@ -27,7 +27,5 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmd, int)
     // one dialog before the warnings, not after them: if there is a second disk
     // it is offered as a place to put a copy, and declining the copy does not
     // decline the run
-    if (!offerDiskCopy()) return 0;
-
     return appMain(hInst, APP_RUN);
 }

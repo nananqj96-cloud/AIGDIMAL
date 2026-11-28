@@ -311,18 +311,19 @@ int main(int argc, char** argv)
     {
         Dialog nd;
         notesDialogBox(sh.s, nd);
-        int w = 560, h = 380, x = sh.s.W / 2 - w / 2, y = sh.s.H / 2 - h / 2;
+        int x, y, w, h;
+        notesWindowBox(sh.s, x, y, w, h);
         nd.x = x + 24; nd.y = y + h - nd.h - 20; nd.w = w - 48;
         int yx, nx;
         dialogLayout(nd, yx, nx);
         sh.click(yx + 10, nd.y + nd.h - 30);
     }
-    // the story is 9 s: text for the first ~40 frames, then the face grows
-    sh.run(1000);
+    // the story is 14 s: four log lines type on, then the face climbs in
+    sh.run(8200);                          // 0.82 s per frame: all four lines are up
     sh.snap("story_text");
-    sh.run(7000);                          // 8.0 s in: the face is on screen
+    sh.run(3000);                          // ~11.2 s in: the face is on screen
     sh.snap("story_face");
-    sh.run(1200);                          // past 9 s, back to the desktop
+    sh.run(3200);                          // past 14 s, back to the desktop
 
     // ---- the door: knocking, the words, the scream, the line
     {

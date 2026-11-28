@@ -114,7 +114,8 @@ int main()
     {
         Dialog nd;
         notesDialogBox(s, nd);
-        int w = 560, h = 380, x = s.W / 2 - w / 2, y = s.H / 2 - h / 2;
+        int x, y, w, h;
+        notesWindowBox(s, x, y, w, h);
         nd.x = x + 24; nd.y = y + h - nd.h - 20; nd.w = w - 48;
         int yx, nx;
         dialogLayout(nd, yx, nx);
@@ -129,7 +130,7 @@ int main()
     click(s, 500, 400);
     click(s, 10, 10);
     check(s.stage == W6_STORY, "story ignores clicks (cannot be skipped)");
-    runMs(s, 9500, cues, bug);
+    runMs(s, 14500, cues, bug);
     check(s.stage == W6_DESKTOP, "story ended back on the desktop");
 
     // ---- the door

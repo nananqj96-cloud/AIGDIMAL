@@ -1,0 +1,93 @@
+WHAT ENDERMANCH ACTUALLY DOES (read from his published samples, 2026-11-28)
+============================================================================
+
+Source: Endermanch/MalwareDatabase (public, password `mysubsarethebest`).
+The Windows XP / 666 "horror edition" source is NOT published on GitHub in a
+usable form (the name-search mirrors are empty repos or a 7-byte readme), so
+this is read from the samples he does publish, which is where the technique is
+visible in full:
+
+  trojans/MEMZ.zip                 -> Endermanch@MEMZ.exe (14 KB, C)
+  jokes/ChilledWindows.zip         -> AES-256, needs 7-Zip, NOT extracted
+  jokes/FakeWindowsUpdate.zip      -> Windows-KB2670838.msu.exe (745 KB, .NET)
+
+FakeWindowsUpdate is the one that matters: it is the same shape as Windows 666
+-- a fake installer that resolves into a fuller takeover -- and because it is
+.NET, the whole program is readable in its string table.
+
+
+HIS ARCHITECTURE (verified control names, timers, fonts)
+--------------------------------------------------------
+BlackoutForm        a separate form whose only job is blackness. It is not a
+                    fade on the main window: it is a layer that comes up over
+                    everything.
+ShadowLabel         text with a drop shadow, so light text still reads over a
+                    photograph. He never draws text directly on an image.
+AnimatedImageBox    a picture control with its own frame timer.
+LoadingBox          the busy/spinner region.
+UpdateForm /
+UpdateForm10        two full screens: the Win7-style and the Win10-style copy
+                    as one experience, so it feels like a real upgrade path.
+
+Timers, by name -- this is the pacing, and it is the part I got wrong:
+    AnimationTimer   the spinner / progress motion
+    TextTimer        the message text, changed on its own beat
+    OpacityTimer     fade in / fade out of the blackout layer
+    BlackoutTimer    when the blackout comes up
+    TopMostTimer     a periodic re-assert of TopMost
+
+Five independent timers. Not one clock with a switch statement. The screen keeps
+moving on three different rhythms at once, and the one that matters -- the text
+-- has its own beat that is deliberately out of step with the spinner.
+
+BlackoutTimer_Tick / OpacityTimer_Tick are async state machines (`<...>d__3`
+is a compiler-generated async-iterator), i.e. a fade is a sequence, and it can
+be interrupted and reversed. Nothing here is a single alpha subtraction per
+frame the way my flash decay was.
+
+
+HIS COPY
+--------
+    "Configuring Windows updates"
+    "{0}% complete"
+    "Do not turn off your computer."
+    "Working on updates  {0}% complete."
+    "Don't turn off your PC. This will take a while."
+    "Your PC will restart several times."
+
+Version info forged to Microsoft / "Windows Update" / a real KB number in the
+filename. Every line is the OS's own register -- flat, second person, no
+exclamation marks, no "666". The horror is that the machine is behaving
+perfectly normally while doing something appalling. Not one "scary" adjective.
+
+From MEMZ, the same discipline at the webcam/trojan end:
+    "Your computer won't boot up again,"
+    "Trying to kill MEMZ will cause your system to be"
+    "YOUR COMPUTER HAS BEEN FUCKED BY THE MEMZ TROJAN."
+The calm line lands because the next line does not. The escalation is in the
+sequence, never in the words being louder.
+
+He also always gives one honest exit up front: MEMZ's own first dialog says
+"If you are seeing this message without knowing what you just executed, simply
+press No and nothing will happen." Then the trap closes.
+
+
+WHAT I TAKE FROM THIS
+---------------------
+1. A separate blackout layer, with its own fade, that can go up and down --
+   not an alpha value sitting in the state struct.
+2. Text gets a shadow and its own timer. Never draw words straight onto art.
+3. Several rhythms at once: motion, text, opacity, flicker. One clock that
+   switches scenes is why mine reads as a slideshow.
+4. Copy in the OS's register. Second person, flat, no adjectives, no "666"
+   anywhere in a sentence that is trying to be frightening.
+5. Escalation by sequence, not volume. The calm line first, then the thing
+   that makes it unbearable.
+6. The lie must be perfect before it breaks. The installer has to look like
+   Windows or the turn has nothing to betray.
+
+WHAT I WILL NOT TAKE
+--------------------
+His ChilledWindows is a real Windows desktop hijack that renames and hides
+things in a live session. Our show is drawn inside our own full-screen window,
+so nothing on the user's actual desktop is touched. Keep that boundary.

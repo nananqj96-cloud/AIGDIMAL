@@ -22,7 +22,7 @@
 static const int INSTALL_TAIL_MS = 10000;  // from YES to the desktop
 static const int INSTALL_MIN_MS  = 22000;  // 50% + the tail: the floor on a real run
 static const int INSTALL_ASK_MS  = 12000;
-static const int STORY_MS        = 9000;
+static const int STORY_MS        = 14000;
 static const int DOOR_KNOCK_MS   = 6000;
 static const int DOOR_TEXT_MS    = 3000;
 static const int DOOR_SCREAM_MS  = 3000;
@@ -115,6 +115,7 @@ static inline bool w666Click(W666& s, int mx, int my, StepOut& o)
             my >= NOTES_ICON_Y && my < NOTES_ICON_Y + 70)
         {
             s.notesOpen = true;
+        s.notesOpened = true;
             s.notesNoVisible = true;
             s.notesCloseVisible = true;
             s.go(W6_NOTES);
@@ -129,6 +130,7 @@ static inline bool w666Click(W666& s, int mx, int my, StepOut& o)
             s.trashNoVisible = true;
             s.trashCloseVisible = true;
             s.trashAnswer = false;
+            s.clickmeOpened = true;
             s.go(W6_TRASH_ASK);
             return true;
         }
@@ -287,16 +289,24 @@ static inline void w666Step(W666& s, int dtMs, StepOut& o)
         }
         else if (s.doorPhase == 1 && s.doorTimer >= DOOR_TEXT_MS)
         {
+            // black out first. The face then arrives out of total darkness
+            // rather than replacing a picture that was already on screen --
+            // this is the step that makes it a scare instead of a transition.
             s.doorPhase = 2;
             s.doorTimer = 0;
-            s.flash = 200;
-            s.shake = 8;
+            s.blackoutTarget = 255;
             stepFire(o, CUE_SCREAM);
         }
-        else if (s.doorPhase == 2 && s.doorTimer >= DOOR_SCREAM_MS)
+        else if (s.doorPhase == 2)
         {
-            s.scareIsBehind = (s.rnd(2) == 0);
-            s.go(W6_SCARE_LINE);
+            // 180 ms of black, then the face, then it holds
+            if (s.doorTimer >= 180 && s.blackout > 0) s.blackoutTarget = 0;
+            if (s.doorTimer >= DOOR_SCREAM_MS)
+            {
+                s.scareIsBehind = (s.rnd(2) == 0);
+                s.blackoutTarget = 0;
+                s.go(W6_SCARE_LINE);
+            }
         }
         break;
 
@@ -345,7 +355,7 @@ static inline void w666Step(W666& s, int dtMs, StepOut& o)
         {
             s.trashDone = true;
             s.go(W6_END_SCREAM);
-            s.flash = 220;
+            s.blackoutTarget = 255;
             s.shake = 12;
             stepFire(o, CUE_SCREAM);
         }
@@ -353,6 +363,7 @@ static inline void w666Step(W666& s, int dtMs, StepOut& o)
     }
 
     case W6_END_SCREAM:
+        if (s.stageMs >= 160 && s.blackout > 0) s.blackoutTarget = 0;
         if (s.stageMs >= END_SCREAM_MS)
         {
             s.go(W6_DONE);
@@ -367,6 +378,20 @@ static inline void w666Step(W666& s, int dtMs, StepOut& o)
 
     default:
         break;
+    }
+
+    // the blackout moves towards its target at a fixed rate per millisecond, so
+    // it takes the same time to come up and to go down however the frames land
+    if (s.blackout != s.blackoutTarget)
+    {
+        int step = dtMs * 255 / 700;           // ~0.7 s for a full fade
+        if (step < 1) step = 1;
+        if (s.blackout < s.blackoutTarget)
+            s.blackout = s.blackout + step > s.blackoutTarget
+                       ? s.blackoutTarget : s.blackout + step;
+        else
+            s.blackout = s.blackout - step < s.blackoutTarget
+                       ? s.blackoutTarget : s.blackout - step;
     }
 
     // effects decay on the clock, not per frame: a stall or a skipped frame must
