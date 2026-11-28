@@ -405,9 +405,17 @@ static LRESULT CALLBACK w6Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 // ---------------------------------------------------------------------------
 //  entry: full screen, up front, on the primary monitor
 // ---------------------------------------------------------------------------
+// One instance, defined once at namespace scope. It used to be a function-local
+// static, which is the one construct that makes a mingw C++ program depend on
+// thread-safe static initialisation -- and libstdc++'s Win32 guard for that is
+// built on condition variables, which do not exist before Vista. That is what
+// produced "The procedure entry point InitializeConditionVariable could not be
+// located in the dynamic link library KERNEL32.dll" on XP.
+static W6App g_app;
+
 static bool w6Run(HINSTANCE hInst)
 {
-    static W6App app;
+    W6App& app = g_app;
     app.lastTick = GetTickCount();
 
     int W = GetSystemMetrics(SM_CXSCREEN);

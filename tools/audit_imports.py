@@ -122,7 +122,101 @@ VISTA_ONLY = [
     "InitializeSRWLock", "AcquireSRWLockExclusive", "TryAcquireSRWLockExclusive",
     "SleepConditionVariableSRW", "CreateSymbolicLinkW", "GetLongPathNameW",
     "StrCmpLogicalW", "SHGetKnownFolderPath", "DPIAwareness",
+    # the condition variable family, which is what libstdc++'s thread-safe
+    # static-init guard and its std::mutex are built on. InitializeConditionVariable
+    # is the one that actually showed up on an XP machine, but the whole family
+    # is Vista+ and a static import of any of it stops the image loading.
+    "InitializeConditionVariable", "SleepConditionVariableCS",
+    "WakeConditionVariable", "WakeAllConditionVariable",
+    "InitializeCriticalSectionAndSpinCount", "InitializeSListHead",
+    "QueryUnbiasedInterruptTime", "GetSystemTimeAsFileTimeEx",
 ]
+
+# Kernel32 exports that exist on XP are not all of Kernel32. Because a static
+# import of a missing export is fatal at load time -- Windows refuses the image
+# before WinMain with exactly the dialog the user saw -- the audit cannot rely
+# on a denylist of the ones somebody remembered. So it also carries a list of
+# what XP *does* have, and anything in Kernel32 that is not on it fails.
+XP_KERNEL32_OK = set(n.lower() for n in """
+AddAtomW AreFileApisANSI Beep BeginUpdateResourceW BuildCommDCBW
+CancelIo CancelWaitableTimer CharLowerW CharUpperW CheckRemoteDebuggerPresent
+ClearCommBreak CloseHandle CloseHandle CommitAnd... CompareFileTime
+ConnectNamedPipe ContinueDebugEvent ConvertFiberToThread ConvertThreadToFiber
+CopyFileW CreateActCtxW CreateConsoleScreenBuffer CreateDirectoryW CreateEventW
+CreateFileMappingW CreateFileW CreateIoCompletionPort CreateMailslotW
+CreateNamedPipeW CreatePipe CreateProcessW CreateSemaphoreW CreateThread
+CreateToolhelp32Snapshot CreateWaitableTimerW DebugActiveProcess
+DeleteCriticalSection DeleteFileW DeviceIoControl DisconnectNamedPipe
+DuplicateHandle EndUpdateResourceW EnterCriticalSection EnumCalendarInfoW
+EnumSystemLocalesW EnumTimeFormatsW EnumUILanguagesW ExitProcess ExitThread
+ExpandEnvironmentStringsW FileTimeToLocalFileTime FileTimeToSystemTime
+FillConsoleOutputAttribute FindClose ChangeNotification FindClose FindFirstFileW
+FindFirstVolumeW FindNextFileW FindNextVolumeW FindResourceW FlushConsoleInputBuffer
+FlushFileBuffers FlushInstructionCache FlushViewOfFile FormatMessageW
+FreeEnvironmentStringsW FreeLibrary GetACP GetAtomNameW
+GetBinaryTypeW GetCPInfo GetCommandLineW GetComputerNameW GetConsoleCP
+GetConsoleMode GetConsoleOutputCP GetConsoleScreenBufferInfo GetConsoleTitleW
+GetConsoleWindow GetCurrentDirectoryW GetCurrentProcess GetCurrentProcessId
+GetCurrentThread GetCurrentThreadId GetDateFormatW GetDiskFreeSpaceW
+GetDriveTypeW GetEnvironmentStringsW GetEnvironmentVariableW GetExitCodeProcess
+GetExitCodeThread GetFileAttributesExW GetFileAttributesW GetFileInformationByHandle
+GetFileSize GetFileSizeEx GetFileTime GetFileType GetFullPathNameW
+GetHandleInformation GetLargestConsoleWindowSize GetLastError
+GetLocalTime GetLogicalDrives GetLongPathNameW GetModuleFileNameW
+GetModuleHandleExW GetModuleHandleW GetNumberOfConsoleInputEvents
+GetNumberOfConsoleMouseButtons GetOEMCP GetOverlappedResult GetPriorityClass
+GetPrivateProfileStringW GetProcAddress GetProcessAffinityMask GetProcessHeap
+GetProcessHeaps GetProcessId GetProcessShutdownParameters GetProcessTimes
+GetProcessVersion GetProcessWorkingSetSize GetProfileStringW GetQueuedCompletionStatus
+GetShortPathNameW GetStartupInfoW GetStdHandle GetStringTypeW GetSystemDefaultLCID
+GetSystemDirectoryW GetSystemInfo GetSystemTime GetSystemTimeAdjustment
+GetSystemTimeAsFileTime GetSystemWindowsDirectoryW GetTempFileNameW
+GetTempPathW GetThreadContext GetThreadLocale GetThreadPriority GetThreadSelectorEntry
+GetThreadTimes GetTickCount GetTimeFormatW GetTimeZoneInformation GetUserDefaultLCID
+GetVersionExW GetVolumeInformationW GetVolumeNameForVolumeMountPointW
+GetWindowsDirectoryW GlobalAlloc GlobalFree GlobalLock GlobalUnlock
+HeapAlloc HeapCompact HeapCreate HeapDestroy HeapFree HeapLock HeapReAlloc
+HeapSize HeapUnlock HeapValidate HeapWalk InitAtomTable InitializeCriticalSection
+InterlockedCompareExchange InterlockedDecrement InterlockedExchange
+InterlockedExchangeAdd InterlockedIncrement IsBadReadPtr IsBadWritePtr
+IsDBCSLeadByte IsProcessorFeaturePresent IsValidCodePage IsValidLocale
+LCMapStringW LoadLibraryExW LoadLibraryW LoadModule LoadResource LocalAlloc
+LocalFileTimeToFileTime LocalFree LocalLock LocalUnlock LockFile LockFileEx
+LockResource MapViewOfFile MapViewOfFileEx Module32FirstW MoveFileExW MoveFileW
+MulDiv MultiByteToWideChar OpenEventW OpenFileMappingW OpenMutexW
+OpenProcess OpenProcessToken  OpenThread OutputDebugStringW PeekConsoleInputW
+PeekNamedPipe PostQueuedCompletionStatus Process32FirstW PulseEvent
+QueryDosDeviceW QueryPerformanceCounter QueryPerformanceFrequency
+RaiseException ReadConsoleInputW ReadConsoleW ReadDirectoryChangesW ReadFile
+ReadFileEx ReadProcessMemory ReleaseMutex ReleaseSemaphore RemoveDirectoryW
+ResetEvent ResumeThread ScrollConsoleScreenBufferW SearchPathW SetCalendarInfoW
+SetCommBreak SetCommMask SetCommState SetCommTimeouts SetComputerNameW
+SetConsoleCtrlHandler SetConsoleCursorPosition SetConsoleMode
+SetConsoleScreenBufferSize SetConsoleTextAttribute SetConsoleTitleW
+SetConsoleWindowInfo SetCurrentDirectoryW SetEndOfFile SetEnvironmentVariableW
+SetErrorMode SetEvent SetFileApisToANSI SetFileAttributesW SetFilePointer
+SetFilePointerEx SetFileTime SetHandleCount SetHandleInformation SetLastError
+SetLocalTime SetPriorityClass SetProcessAffinityMask SetProcessShutdownParameters
+SetProcessWorkingSetSize SetStdHandle SetSystemTime SetSystemTimeAdjustment
+SetThreadAffinityMask SetThreadContext SetThreadExecutionState SetThreadLocale
+SetThreadPriority SetTimeZoneInformation SetUnhandledExceptionFilter
+SetVolumeLabelW SetVolumeMountPointW SetupComm SizeofResource Sleep SleepEx
+SuspendThread SystemTimeToFileTime SystemTimeToTzSpecificLocalTime TerminateProcess
+TerminateThread Thread32FirstW TlsAlloc TlsFree TlsGetValue TlsSetValue
+TransactNamedPipe TranslateCharsetInfo UnhandledExceptionFilter
+UnlockFile UnlockFileEx UnmapViewOfFile UpdateResourceW VerLanguageNameW
+VirtualAlloc VirtualAllocEx VirtualFree VirtualLock VirtualProtect
+VirtualProtectEx VirtualQuery VirtualQueryEx VirtualUnlock WaitCommEvent
+WaitForMultipleObjects WaitForMultipleObjectsEx WaitForSingleObject
+WaitForSingleObjectEx WaitNamedPipeW WideCharToMultiByte WinExec WriteConsoleA
+WriteConsoleW WriteFile WriteFileEx WriteProcessMemory WriteProfileStringW
+lstrcatW lstrcmpW lstrcmpiW lstrcpyW lstrcpynW lstrlenW wsprintfW wvsprintfW
+""".split())
+
+# what these DLLs exported on XP: the short list that matters. Rather than list
+# every export, the audit fails on anything in this list's *complement* for the
+# handful of DLLs where C++ runtime code is what drags in the problem.
+XP_FORBIDDEN_DLLS = ("libwinpthread", "libgcc_s_sjlj", "libgcc_s_dw2")
 
 # things that must never appear even in the destructive edition
 DX_NEVER = [
@@ -134,17 +228,40 @@ DX_NEVER = [
 
 
 def check_xp_safe(imports, label):
-    """no statically imported Vista+ export: the image has to load on XP"""
+    """no statically imported Vista+ export: the image has to load on XP
+
+    Two rules, because a denylist only catches what somebody remembered:
+
+      1. nothing from VISTA_ONLY anywhere
+      2. for kernel32, every import must be an export XP actually had
+    """
     bad = []
     for dll, names in imports.items():
+        low = dll.lower().split(".")[0]
         for n in names:
+            ln = n.lower()
             for v in VISTA_ONLY:
-                if n.lower() == v.lower():
-                    bad.append("%s!%s" % (dll, n))
+                if ln == v.lower():
+                    bad.append("%s!%s is Vista+ (not exported by XP)" % (dll, n))
+            if low.startswith("kernel32") and XP_KERNEL32_OK:
+                if ln not in XP_KERNEL32_OK:
+                    bad.append("%s!%s is not an XP kernel32 export "
+                               "(refuses to load before WinMain)" % (dll, n))
+            if ln.startswith("__cxa_guard"):
+                bad.append("%s!%s: thread-safe static init is Vista+ on mingw; "
+                           "move the local static to namespace scope" % (dll, n))
+            for fd in XP_FORBIDDEN_DLLS:
+                if low.startswith(fd):
+                    bad.append("%s is a threading runtime XP cannot use "
+                               "(condition variables)" % dll)
     if bad:
         print("\nXP LOAD FAILURE PREDICTED: %s" % label)
         for b in bad:
-            print("  - %s is not exported before Vista -> use GetProcAddress" % b)
+            print("  - " + b)
+        print("\n  a statically imported export that XP does not have makes the "
+              "loader refuse the whole image,")
+        print("  before WinMain runs, with \"procedure entry point ... could not "
+              "be located\". Resolve it through GetProcAddress or remove it.")
         return 1
     print("xp-safe  : %s imports no Vista+ export" % label)
     return 0

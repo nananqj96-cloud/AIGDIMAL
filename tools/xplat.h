@@ -17,7 +17,7 @@ static inline void __cpuid(int* r, int fn)
     // no CPUID on the host used for the syntax check; zeroes are enough for a
     // type check, and the real build uses <intrin.h>
     unsigned a = 0, b = 0, c = 0, d = 0;
-    __asm__ __volatile__("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d) : "0"((unsigned)fn));
+    __asm__ __volatile__("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d) : );
     r[0] = (int)a; r[1] = (int)b; r[2] = (int)c; r[3] = (int)d;
 }
 

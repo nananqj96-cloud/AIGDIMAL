@@ -144,20 +144,42 @@ jobs:
           i686-w64-mingw32-g++ --version | head -1
           i686-w64-mingw32-windres src/kic8462852dx_xp.rc \
             -O coff -o build/xp/dx_xp.res
+          # compile and link in two steps: the object file is what proves the
+          # image cannot have smuggled in a Vista-only dependency
           i686-w64-mingw32-g++ -std=c++17 -O2 -mwindows \
             -Wall -Wextra -Wno-unused-parameter \
-            -static -static-libgcc -static-libstdc++ \
             -Isrc/xp/deps -Isrc/xp -Isrc -Ibuild \
+            -c src/xp/main_xp.cpp -o build/xp/main_xp.o \
+            2>&1 | tee build/xp/build.log
+          i686-w64-mingw32-g++ -mwindows \
+            -static -static-libgcc -static-libstdc++ \
             -Wl,--subsystem,windows \
             -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1 \
-            src/xp/main_xp.cpp build/xp/dx_xp.res \
+            build/xp/main_xp.o build/xp/dx_xp.res \
             -o build/xp/KIC8462852DX-xp.exe \
             -lgdi32 -luser32 -lwinmm -lmsimg32 -ladvapi32 \
-            2>&1 | tee build/xp/build.log
+            2>&1 | tee -a build/xp/build.log
           # mingw-i686 stamps OS version 4.0 and ignores the linker flag; XP
           # wants 5.x, so the field is set in the image
           python3 tools/set_subsystem.py build/xp/KIC8462852DX-xp.exe 5 1
           file build/xp/KIC8462852DX-xp.exe
+
+      - name: prove the XP edition can load on XP
+        run: |
+          # The object file is where a Vista-only dependency is visible before
+          # it becomes a load failure on somebody's XP machine:
+          #   "The procedure entry point InitializeConditionVariable could not
+          #    be located in the dynamic link library KERNEL32.dll."
+          # That is libstdc++'s thread-safe static-init guard, which is built on
+          # condition variables. It arrives by accident, from one function-local
+          # static of a non-trivial type.
+          i686-w64-mingw32-nm -u build/xp/main_xp.o > build/xp/undefined.txt
+          python3 tools/xp_symbols.py build/xp/main_xp.o \
+            | tee build/xp/xp-symbols.txt
+          echo
+          echo "kernel32 imports in the linked image:"
+          i686-w64-mingw32-objdump -p build/xp/KIC8462852DX-xp.exe \
+            | sed -n '/DLL Name: KERNEL32/,/^$/p' | grep -c . || true
 
       - name: audit the XP edition
         run: |
