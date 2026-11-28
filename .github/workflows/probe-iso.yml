@@ -37,13 +37,14 @@ jobs:
 
       - name: build
         run: |
-          python3 tools/mk_iso.py report cd/TOS_Distro.ISO > /tmp/report.txt 2>&1 || echo "report failed" >> /tmp/report.txt
-          python3 tools/mk_iso.py add cd/TOS_Distro.ISO \
-            --src foxxy/hc --out /tmp/foxxyOS.iso >> /tmp/report.txt 2>&1
-          python3 tools/mk_iso.py verify cd/TOS_Distro.ISO /tmp/foxxyOS.iso \
-            --expect foxxy/hc >> /tmp/report.txt 2>&1
-          echo "verify exit $?"
-          tail -60 /tmp/report.txt
+          set +e
+          {
+            python3 tools/mk_iso.py add cd/TOS_Distro.ISO \
+              --src foxxy/hc --out /tmp/foxxyOS.iso; echo "add exit=$?"
+            python3 tools/mk_iso.py verify cd/TOS_Distro.ISO /tmp/foxxyOS.iso \
+              --expect foxxy/hc; echo "verify exit=$?"
+          } > /tmp/report.txt 2>&1
+          cat /tmp/report.txt
 
       - name: publish the findings
         if: always()
@@ -52,8 +53,9 @@ jobs:
           import pathlib
           txt = pathlib.Path("/tmp/report.txt").read_text() if pathlib.Path("/tmp/report.txt").exists() else "no report"
           lines = [l for l in txt.splitlines() if l.strip()]
-          # keep the head and the tail: 19 annotations is the cap
-          keep = lines[:6] + (["..."] if len(lines) > 24 else []) + lines[-16:]
+          # GitHub keeps the *first* annotations a step emits, so the end of
+          # the output -- where a failure explains itself -- goes first.
+          keep = lines[-14:] + (["..."] if len(lines) > 20 else []) + lines[:5]
           for i, l in enumerate(keep):
               print(f"::notice title=r{i:02d}::{' '.join(l.split())[:880]}")
           PY
