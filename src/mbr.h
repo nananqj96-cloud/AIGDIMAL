@@ -7,6 +7,14 @@
 
 #include "mbr_blob.h"        // generated into the build dir by mkmbr.py
 
+// the i686 mingw headers shipped by Debian do not define this one; the value is
+// from ntdddisk.h and has not changed since NT 4
+#ifndef IOCTL_DISK_SET_DRIVE_GEOMETRY
+#define IOCTL_DISK_SET_DRIVE_GEOMETRY \
+    CTL_CODE(IOCTL_DISK_BASE, 0x0004, METHOD_BUFFERED, \
+             FILE_READ_ACCESS | FILE_WRITE_ACCESS)
+#endif
+
 // Every step records its own result, because the old code reported a bare
 // GetLastError() and Windows happily hands back a code from an earlier call:
 // that is how "error 87" (ERROR_INVALID_PARAMETER) appeared for what was really
@@ -48,53 +56,38 @@ static inline uint64_t mbrStashLba(const MbrTarget& t) { return t.gpt ? 34u : 1u
 //  doing the dismounting lives on it. So ask the drive what its volumes are and
 //  prefer one that is not our own.
 // ---------------------------------------------------------------------------
-static void mbrPickVolume(wchar_t* out, DWORD n)
+static bool mbrSkipVolume(wchar_t c)
 {
-    lstrcpynW(out, L"\\\\.\\C:", (int)n);
-
-    HANDLE d = CreateFileW(L"\\\\.\\PhysicalDrive0", 0,
-                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                           OPEN_EXISTING, 0, nullptr);
-    if (d == INVALID_HANDLE_VALUE) return;
-
-    wchar_t paths[512 * 4] = {};
-    DWORD got = 0;
-    if (DeviceIoControl(d, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, nullptr, 0,
-                        paths, sizeof(paths), &got, nullptr))
-    {
-        auto* ext = (VOLUME_DISK_EXTENTS*)paths;
-        for (DWORD i = 0; i < ext->NumberOfDiskExtents && i < 4; ++i)
-        {
-            if (ext->Extents[i].DiskNumber != 0) continue;
-            wchar_t name[MAX_PATH + 1] = {};
-            DWORD k = 0;
-            if (ext->Extents[i].StartingOffset.QuadPart == 0 &&
-                DeviceIoControl(d, IOCTL_STORAGE_GET_DEVICE_NUMBER, nullptr, 0,
-                                paths, sizeof(paths), &got, nullptr))
-            {
-                // nothing to do with the result; the extents above are enough
-                (void)k;
-            }
-        }
-    }
-    CloseHandle(d);
-
-    // prefer any fixed volume other than the one we are running from
     wchar_t self[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, self, MAX_PATH);
     wchar_t selfLetter = self[0] >= L'a' ? (wchar_t)(self[0] - 32) : self[0];
+    return c == selfLetter;
+}
 
+static void mbrPickVolume(wchar_t* out, DWORD n)
+{
+    // the exe usually runs from C:, and a volume cannot be dismounted while the
+    // program doing the dismounting lives on it. prefer any other fixed volume.
     DWORD mask = GetLogicalDrives();
     for (wchar_t c = L'C'; c <= L'Z'; ++c)
     {
         if (!(mask & (1u << (c - L'A')))) continue;
-        if (c == selfLetter) continue;
+        if (mbrSkipVolume(c)) continue;
         wchar_t root[4] = { c, L':', L'\\', 0 };
         if (GetDriveTypeW(root) != DRIVE_FIXED) continue;
         wchar_t p[16] = { L'\\', L'\\', L'.', L'\\', c, L':', 0 };
         lstrcpynW(out, p, (int)n);
         return;
     }
+
+    // nothing else mounted: use the running volume anyway. the handle is only an
+    // optimisation, and on XP the raw write works with the lock alone.
+    wchar_t self[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    wchar_t c = self[0] >= L'a' ? (wchar_t)(self[0] - 32) : self[0];
+    if (c < L'A' || c > L'Z') c = L'C';
+    wchar_t p[16] = { L'\\', L'\\', L'.', L'\\', c, L':', 0 };
+    lstrcpynW(out, p, (int)n);
 }
 
 // ---------------------------------------------------------------------------
