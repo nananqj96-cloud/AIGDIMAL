@@ -85,7 +85,15 @@ jobs:
 
       - name: build XP edition (i386, subsystem 5.1)
         run: |
+          set -o pipefail
           mkdir -p build/xp
+          # surface compiler errors as annotations: this sandbox cannot read
+          # step logs back, only annotations
+          trap 'if [ -s build/xp/build.log ]; then
+                  while IFS= read -r l; do
+                    case "$l" in *error*) echo "::error title=xp build::$l";; esac
+                  done < build/xp/build.log
+                fi' ERR
           # -m32 on the x86_64 target is not a 32-bit toolchain: that needs the
           # i686 package, which is why the XP build uses i686-* explicitly
           i686-w64-mingw32-g++ --version | head -1
@@ -99,7 +107,8 @@ jobs:
             -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1 \
             src/xp/main_xp.cpp build/xp/dx_xp.res \
             -o build/xp/KIC8462852DX-xp.exe \
-            -lgdi32 -luser32 -lwinmm -lmsimg32 -ladvapi32
+            -lgdi32 -luser32 -lwinmm -lmsimg32 -ladvapi32 \
+            2>&1 | tee build/xp/build.log
           # mingw-i686 stamps OS version 4.0 and ignores the linker flag; XP
           # wants 5.x, so the field is set in the image
           python3 tools/set_subsystem.py build/xp/KIC8462852DX-xp.exe 5 1
