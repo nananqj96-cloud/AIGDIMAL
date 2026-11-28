@@ -118,8 +118,11 @@ DX_NEVER = [
 ]
 
 
-def audit_dx(path, imports):
-    print("edition   : destructive (KIC8462852DX.exe)")
+def audit_dx(path, imports, machine=0x8664):
+    print("edition   : destructive")
+    if machine not in (0x8664, 0x14C):
+        print("\nAUDIT FAILED: unexpected machine %04x" % machine)
+        raise SystemExit(1)
     flat = {n.lower(): n for names in imports.values() for n in names}
     missing = [f for f in DX_REQUIRED if f.lower() not in flat]
     for f in DX_REQUIRED:
@@ -154,7 +157,7 @@ def main():
     if dx:
         machine, subsystem, imports = read_imports(path)
         print("file      :", path)
-        return audit_dx(path, imports)
+        return audit_dx(path, imports, machine)
     machine, subsystem, imports = read_imports(path)
 
     print("file      :", path)
