@@ -132,12 +132,8 @@ static void fakeDesktop(MemGfx& g)
 // ------------------------------------------------------------------- driver
 struct Recorder
 {
-    int count[FX_COUNT + 1] = {0};
-    void operator()(int id, int lvl, double sec)
-    {
-        if (id >= 0 && id <= FX_COUNT) count[id]++;
-        (void)lvl; (void)sec;
-    }
+    int count[STAGE_COUNT + 1] = {0};
+    void operator()(int id, int lvl, double sec) { (void)lvl; (void)sec; if (id >= 0) count[id]++; }
 };
 
 int main(int argc, char** argv)
@@ -152,13 +148,13 @@ int main(int argc, char** argv)
     g.init(W, H);
     fakeDesktop(g);
 
-    ShowState<MemGfx, MemGfx> st;
+    ShowState st;
     Recorder rec;
 
-    const int   frameMs = 50;              // 20 fps of simulated time
-    const double total  = 57.0;            // show length
-    const double snaps[] = { 1.5, 5.0, 9.0, 14.0, 19.0, 24.0, 29.0,
-                             34.0, 39.0, 44.0, 49.0, 54.0 };
+    const int   frameMs = 50;                 // 20 fps of simulated time
+    const double total  = SHOW_LENGTH + 1.0;
+    const double snaps[] = { 2.0, 6.5, 11.0, 16.0, 20.0, 25.0,
+                             29.0, 34.0, 38.0, 43.0, 47.0, 49.5 };
     const int nSnaps = (int)(sizeof(snaps) / sizeof(snaps[0]));
 
     int cols = 4, rows = 3, gap = 6;
@@ -203,16 +199,9 @@ int main(int argc, char** argv)
     writePng(outdir + "/contact_sheet.png", MW, MH, sheet);
     printf("wrote %s/contact_sheet.png\n", outdir.c_str());
 
-    static const char* names[FX_COUNT] = {
-        "puzzle", "iconcursor", "text", "bars",
-        "patrect", "patinvert", "ellipse",
-        "shear", "melt", "bands", "zoom", "pip",
-        "rgb", "scan", "wave", "boil", "eye",
-        "blink", "iconrain", "tunnel"
-    };
-    printf("\neffects fired in %.0fs:\n", total);
-    for (int i = 0; i < FX_COUNT; ++i)
-        printf("  %-11s %3d\n", names[i], rec.count[i]);
-    printf("  total       %3d\n", st.fired);
+    printf("\nstages over %.0fs:\n", total);
+    printf("  lead-in (icon trail, small tiles)\n");
+    for (int i = 0; i < STAGE_COUNT; ++i)
+        printf("  %5.1f-%-5.1f %ls\n", STAGES[i].begin, STAGES[i].end, STAGES[i].name);
     return 0;
 }

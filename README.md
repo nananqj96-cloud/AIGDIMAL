@@ -21,42 +21,43 @@ reboot and nothing left behind.
 
 ## What it does
 
-No window. No overlay. No fullscreen video. It calls `GetDC(NULL)` and draws on
-the desktop you are actually sitting on, in patches, starting small:
-
-| time | level | what you see |
-|---|---|---|
-| 0–9 s | 0 | a bar here, an error icon under the cursor, a line of text. desktop still usable |
-| 9–19 s | 1 | `PatBlt` rectangles, negative blobs, elliptic-region inversions |
-| 19–29 s | 2 | `PlgBlt` shear, vertical melt, band displacement, zoom |
-| 29–39 s | 3 | the shaders: the screen is captured into a DIB, filtered, blitted back |
-| 39–56 s | 4 | all of it, plus full-screen inversion, tunnels and icon rain |
-| 56–57 s | 5 | fade to black, credits, desktop repainted, process exits |
-
-Rate climbs from 0.9 effects/second to 7/second. That ramp is the genre's
-actual design: MEMZ's payloads return their own next delay, and two of them
-shrink with every firing (`200.0 / (times / 5.0 + 1) + 4`), so the show gets
-loud without anyone deciding to make it loud.
-
-Sound is bytebeat, 8 kHz, 8-bit mono, straight out of `waveOut`: one integer
-expression over a sample counter, and the style follows the visual level.
-
-## How it is built
+No window. No overlay. No fullscreen video. `GetDC(NULL)`, then draw on the
+desktop you are actually sitting on — and keep drawing. The structure is
+salinewin's, not a random event spammer:
 
 ```
-src/gfx.h          one drawing interface, two back ends:
-                     WinGfx -> BitBlt / StretchBlt / PatBlt / PlgBlt /
-                              CreateEllipticRgn+SelectClipRgn / DrawIconEx /
-                              TextOut / StretchDIBits on the desktop DC
-                     MemGfx -> the same raster ops on a CPU framebuffer
-src/effects.h      the payload catalogue, written once, compiles for both
-src/schedule.h     time -> level -> events per second
-src/payload_run.h  runShow(): level, weighted effect pick, fire, repeat
-src/bytebeat.h     the soundtrack formulas
-src/kic8462852.cpp the exe: warnings, audio thread, runShow, credits, restore
-tools/preview.cpp  draws a fake desktop, runs the SAME runShow(), writes PNGs
-tools/audit_imports.py  PE import-table audit (CI gate)
+Sleep(4500)
+thread(cur)                          error icon on the pointer, all the way through
+stage 1  4.5- 9.0  shader1  rgb += x+y           continuous
+stage 2  9.0-13.5  shader2  rgb += 360           continuous
+stage 3 13.5-18.0  shader3  rgb += x^y + balls   continuous
+stage 4 18.0-22.5  sh       SRCINVERT jitter     continuous
+stage 5 22.5-27.0  sines1   sine warp + bezier   continuous
+stage 6 27.0-31.5  shader4  rgb*2 + wrap blits   continuous
+stage 7 31.5-36.0  shader5  rgb += (t*i)%mod     continuous
+stage 8 36.0-40.5  shader6  rgb = (t*i)%Hue      continuous
+stage 9 40.5-45.0  profect  wrap + PATINVERT     continuous
+stage 10 45.0-50.0 shader7  rgb = rand()         continuous
 ```
+
+Each stage is one whole-screen transformation running at its own rate, and the
+desktop is **not** restored between frames. The shader reads the screen, mangles
+it, writes it back, and the next iteration eats its own output — that drift is
+the escalation. The only reset is at a stage boundary, which is the single
+`InvalidateRect(0, 0, 0)` in the original's loop.
+
+Sound is bytebeat at 8 kHz, and the formulas are salinewin's own
+`sound1`..`sound10` rather than invented, one per stage. The original fires each
+buffer with `CALLBACK_NULL` and no wait, which is why its audio drops out; this
+version feeds a ring of four 100 ms buffers through `waveOut` so each stage's
+track stays up.
+
+Ports that are deliberately *not* in here: `bootrec.h` / `\\.\PhysicalDrive0`,
+the `reg_add` task-manager and CMD disabling, and the `NtRaiseHardError` +
+`ExitWindowsEx` ending.
+
+Source studied: `pankoza2-pl/salinewin.exe-Malware`,
+`salinewin1.5-sourcecode.7z`, `salinewin-safety/salinewin/salinewin-safety.cpp`.
 
 ## What it does not do
 

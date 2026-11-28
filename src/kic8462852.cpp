@@ -47,7 +47,7 @@
 // ---------------------------------------------------------------------------
 //  timing
 // ---------------------------------------------------------------------------
-static const double SHOW_LENGTH = 57.0;   // seconds of payload
+// SHOW_LENGTH comes from schedule.h (50 s of stages + 4.5 s lead-in)
 static const double WATCHDOG    = 90.0;   // hard stop if anything goes wrong
 static const float  MASTER_GAIN = 0.36f;  // keep it polite for headphones
 
@@ -78,9 +78,9 @@ static void audioFill(uint8_t* out, int n, int style, float gain)
 
 static void audioGainEnvelope(double sec, float& gain, int& style)
 {
-    // level follows the picture: the same table the schedule uses
-    int lvl = levelForTime(sec);
-    style = styleForLevel(lvl, sec);
+    // one formula per stage, exactly like the original's sound1..sound10
+    int stage = stageAt(sec);
+    style = stage < 0 ? 0 : stage;
 
     float g = MASTER_GAIN;
     if (sec < 2.0)                 g *= (float)(sec / 2.0);           // fade in
@@ -132,10 +132,11 @@ static DWORD WINAPI audioThread(LPVOID)
         WaitForSingleObject(g_audEvent, 200);
         if (!g_running) break;
 
-        // the beat has to follow the picture: recompute the style from the
-        // sample counter, not from a value captured at thread start
+        // the beat follows the picture: recompute the stage from the sample
+        // counter, not from a value captured at thread start
         double sec = (double)g_audT / (double)BEAT_RATE;
-        int st2 = styleForLevel(levelForTime(sec), sec);
+        int st2 = stageAt(sec);
+        if (st2 < 0) st2 = 0;
         float g2 = (float)g_audioGain / 1000.0f;
         audioFill(g_pcm[idx], AUD_SAMPLES, st2, g2);
 
@@ -193,7 +194,7 @@ static void payload()
 
     CreateThread(nullptr, 0, audioThread, nullptr, 0, nullptr);
 
-    ShowState<WinGfx, WinGfx> st;
+    ShowState st;
     Sink sink;
 
     LARGE_INTEGER freq, t0, prev;
@@ -222,6 +223,16 @@ static void payload()
         g_audioGain = (LONG)(gain * 1000.0f);
 
         runShow(g, g, st, sec, dt, sink);
+
+        // salinewin renames every window on the desktop, continuously. Do it
+        // once every couple of seconds instead of in a spin loop, and put the
+        // titles back on the way out.
+        static double nextRename = 0.0;
+        if (sec >= nextRename)
+        {
+            nextRename = sec + 2.0;
+            g.renameWindows(L"KIC8462852.exe");
+        }
 
         // hold 60 fps so recordings stay smooth
         LARGE_INTEGER end;
@@ -294,6 +305,9 @@ static void payload()
 
     Sleep(2600);
 
+    // ---- put the window titles back before anything else
+    g.restoreWindows();
+
     // ---- the important part: give the desktop back, twice, so the wallpaper
     // and the icon layer are both painted from scratch before we exit
     g.restore();
@@ -318,20 +332,27 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
         L"you just double clicked a GDI-ware. bold move. i respect it.\n"
         L"\n"
         L"this one does not open a window. it draws straight onto your desktop,\n"
-        L"in small patches at first, and the patches get bigger for about a\n"
-        L"minute. then it hands the desktop back and closes itself.\n"
+        L"and it never stops drawing: ten stages, four and a half seconds each,\n"
+        L"one continuous effect per stage, getting worse the whole way.\n"
+        L"then it puts the desktop back and closes itself.\n"
+        L"\n"
+        L"how it goes:\n"
+        L"  first  something quietly slides out of alignment\n"
+        L"  then   the whole screen starts cycling hue\n"
+        L"  then   xor patterns and a bouncing ball that smears\n"
+        L"  then   the screen starts buzzing against itself\n"
+        L"  then   it melts, folds, and turns into rainbow interference\n"
+        L"  then   full screen colour inversion and pure white noise\n"
         L"\n"
         L"good news: it does not touch your files, your registry, your boot\n"
-        L"sector or your MBR. it writes nothing at all. when it exits, the\n"
-        L"desktop is repainted and everything is where you left it.\n"
-        L"\n"
-        L"bad news: it flashes. full-screen inversions, strobing regions,\n"
-        L"tearing. the last twenty seconds are the loud ones.\n"
+        L"sector or your MBR. it writes nothing. it closes itself after 50\n"
+        L"seconds and repaints the desktop, including your window titles.\n"
         L"\n"
         L"IF YOU HAVE EPILEPSY OR PHOTOSENSITIVITY, DO NOT RUN THIS.\n"
-        L"not being cute about it. flashing lights can trigger a seizure, and in\n"
-        L"the genuinely bad cases that is how people end up blind. nobody should\n"
-        L"lose their eyesight over a one minute youtube bit.\n"
+        L"not being cute about it. the last two stages are a strobe. flashing\n"
+        L"lights can trigger a seizure, and in the genuinely bad cases that is\n"
+        L"how people end up blind. nobody should lose their eyesight over a one\n"
+        L"minute youtube bit.\n"
         L"\n"
         L"if you are staying: lights on, sit a bit further back, brightness\n"
         L"down, hand near the volume knob. it also makes music.\n"
@@ -344,17 +365,18 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
         L"out and it closes in about four seconds.\n"
         L"\n"
         L"the recap:\n"
-        L"  - it paints on your desktop. that is the joke. it is also why this\n"
-        L"    box exists: if flashing hurts you, press NO now.\n"
+        L"  - it paints on your desktop, continuously, for 50 seconds. that is\n"
+        L"    the joke, and it is why this box exists: if flashing hurts you,\n"
+        L"    press NO now.\n"
         L"  - epileptic? photosensitive? NO. that is the whole point.\n"
-        L"  - no files, no registry, no MBR. it closes itself after 57 seconds\n"
-        L"    and repaints the desktop on the way out.\n"
+        L"  - no files, no registry, no MBR. it exits on its own and repaints\n"
+        L"    the desktop and restores your window titles on the way out.\n"
+        L"  - last two stages: full-screen inversion, then white noise. that is\n"
+        L"    the part that matters for photosensitivity.\n"
         L"  - if you hate it: ctrl+shift+esc, end KIC8462852.exe. the desktop\n"
         L"    comes back as soon as anything repaints it. nothing to clean up.\n"
-        L"  - the last twenty seconds include full-screen inversions. that is\n"
-        L"    the part that matters for photosensitivity.\n"
         L"\n"
-        L"no exit key, no patching, no reboot. one minute of bytebeat and\n"
+        L"no exit key, no patching, no reboot. fifty seconds of bytebeat and\n"
         L"graffiti, then it stops.\n"
         L"\n"
         L"this was made by ai for a video.";

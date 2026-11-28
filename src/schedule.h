@@ -1,64 +1,49 @@
 // ============================================================================
-//  schedule.h -- what happens when.
+//  schedule.h -- the stage timeline, taken straight out of salinewin's main().
 //
-//  MEMZ registers ten payloads, each with a base delay, and every payload
-//  returns its own next delay. Two of those delays shrink with the number of
-//  times the payload has fired:
+//  The original is a literal sequence:
 //
-//      payloadPIP:     200.0 / (times / 5.0 + 1) + 4
-//      payloadDrawErrors: 2
-//      payloadPuzzle:  200.0 / (times / 5.0 + 1) + 3
+//      Sleep(5000);
+//      thread(cur);                        // error icon tracks the pointer
+//      stage(shader1, sound1)  Sleep(30000) InvalidateRect  <- 20-25 s in
+//      stage(shader2, sound2)  Sleep(30000) ...
+//      ...
+//      stage(shader7, sound10) Sleep(30000) -> BSOD / reboot
 //
-//  so the show is quiet for a while, then gets loud without anybody deciding
-//  to make it loud. That ramp is the genre's signature and it is what I want
-//  here: nothing at t=0, something at t=5, everything at t=40.
-//
-//  Levels:
-//    0  flicker        single small patches. you can still find your icons.
-//    1  patblt         rectangles, negative blobs, bars
-//    2  blt            shear, melt, band displacement, zoom
-//    3  shader         the whole screen is now filtered through a buffer
-//    4  all            plus full inversion, tunnels and icon rain
-//    5  outro          everything stops, screen is restored, credits
+//  Same order here, only compressed: 4.5 s per stage instead of 30, because the
+//  whole show is about a minute. Nothing is left to chance, and the picture does
+//  not reset between stages -- that is what keeps the escalation going.
 // ============================================================================
 #pragma once
 
-struct FxEntry
+struct StageDef
 {
     const wchar_t* name;
-    int  level;        // first level at which it can fire
-    int  weight;       // relative frequency while active
-    int  intensity;    // 0..3, scales how hard it hits
+    double         begin;     // seconds
+    double         end;
+    bool           hazards;   // does this stage strobe / full-invert?
 };
 
-// seconds -> level. hand-tuned against the render below.
-static inline int levelForTime(double t)
-{
-    if (t <  9.0) return 0;      // almost nothing: a bar, an icon, some text
-    if (t < 19.0) return 1;      // patblt: rectangles and negative blobs
-    if (t < 29.0) return 2;      // blt: shear, melt, bands, zoom
-    if (t < 39.0) return 3;      // shaders: the screen goes through a filter
-    if (t < 56.0) return 4;      // everything, plus the loud ones
-    return 5;
-}
+static const StageDef STAGES[] = {
+    { L"shader1  rgb += x+y",        4.5,  9.0,  false },
+    { L"shader2  rgb += 360",        9.0, 13.5,  false },
+    { L"shader3  rgb += x^y + ball",13.5, 18.0,  false },
+    { L"sh       SRCINVERT jitter",  18.0, 22.5,  false },
+    { L"sines1   sine warp + bezier",22.5, 27.0,  false },
+    { L"shader4  rgb*2 + wrap blits",27.0, 31.5,  false },
+    { L"shader5  rgb += (t*i)%mod",  31.5, 36.0,  false },
+    { L"shader6  rgb = (t*i)%Hue",   36.0, 40.5,  false },
+    { L"profect  wrap + PATINVERT",  40.5, 45.0,  true  },
+    { L"shader7  rgb = rand()",      45.0, 50.0,  true  },
+};
+static const int STAGE_COUNT = (int)(sizeof(STAGES) / sizeof(STAGES[0]));
 
-// events per second at each level. the whole ramp is in this table.
-static inline double rateForLevel(int lvl)
-{
-    switch (lvl)
-    {
-    case 0:  return 0.9;
-    case 1:  return 1.7;
-    case 2:  return 2.8;
-    case 3:  return 4.2;
-    case 4:  return 7.0;
-    default: return 0.0;
-    }
-}
+static const double SHOW_LENGTH = 50.0;   // payload seconds
+static const double LEAD_IN     = 4.5;    // salinewin's Sleep(5000)
 
-// the hazard ramp at level 4: how often the genuinely unpleasant stuff fires.
-// deliberately separate from the rate table so it can be tuned on its own.
-static inline double hazardEvery()
+static inline int stageAt(double t)
 {
-    return 5.0;
+    for (int i = 0; i < STAGE_COUNT; ++i)
+        if (t >= STAGES[i].begin && t < STAGES[i].end) return i;
+    return -1;
 }

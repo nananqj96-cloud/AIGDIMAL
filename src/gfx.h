@@ -71,6 +71,75 @@ static inline uint32_t applyRop(uint32_t src, uint32_t dst, Rop rop)
 }
 
 // ---------------------------------------------------------------------------
+//  shader scratch + COLORREF arithmetic
+//
+//  Salinewin's shaders all do the same thing: BitBlt the desktop into a
+//  32-bit DIB, walk every pixel doing arithmetic on COLORREF, BitBlt it back.
+//  COLORREF is 0x00BBGGRR, so a plain `rgb += 360` carries out of red into
+//  green. The look depends on that, so the helpers below emulate it exactly
+//  instead of doing arithmetic in 0xAARRGGBB order.
+// ---------------------------------------------------------------------------
+static std::vector<uint32_t> g_shaderBuf;
+static int g_shaderW = 0, g_shaderH = 0;
+
+template <class G>
+static void ensureScratch(G& g)
+{
+    if (g_shaderW != g.width() || g_shaderH != g.height())
+    {
+        g_shaderW = g.width();
+        g_shaderH = g.height();
+        g_shaderBuf.assign((size_t)g_shaderW * g_shaderH, 0u);
+    }
+}
+
+static inline uint32_t toCR(uint32_t p)
+{
+    return ((p >> 16) & 0xFFu) | (p & 0x0000FF00u) | ((p & 0xFFu) << 16);
+}
+static inline uint32_t fromCR(uint32_t cr)
+{
+    return 0xFF000000u | ((cr & 0xFFu) << 16) | (cr & 0x0000FF00u) | ((cr >> 16) & 0xFFu);
+}
+
+// Malsteve527's hue function, the one salinewin credits and uses for its
+// balls and beziers. Kept as-is: it steps a channel at a time around the wheel.
+struct HueWheel
+{
+    int stage = 0, r = 0, g = 0, b = 0;
+    uint32_t next(int shift)
+    {
+        switch (stage)
+        {
+        case 0: r = 255; b = 0; if (g < 255) g += shift; else ++stage; break;
+        case 1: g = 255; b = 0; if (r > 0)   r -= shift; else ++stage; break;
+        case 2: g = 255; r = 0; if (b < 255) b += shift; else ++stage; break;
+        case 3: b = 255; r = 0; if (g > 0)   g -= shift; else ++stage; break;
+        case 4: b = 255; g = 0; if (r < 255) r += shift; else ++stage; break;
+        default: r = 255; g = 0; if (b > 0)  b -= shift; else stage = 0; break;
+        }
+        if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+        if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
+        return rgbPack(r, g, b);
+    }
+};
+
+// deterministic RNG shared by the effects (no rand(), so previews reproduce)
+struct Pcg
+{
+    uint32_t s;
+    void seed(uint32_t v) { s = v ? v : 1u; }
+    uint32_t next()
+    {
+        uint32_t x = s;
+        s = s * 747796405u + 2891336453u;
+        uint32_t w = ((x >> ((x >> 28) + 4)) ^ x) * 277803737u;
+        return (w >> 22) ^ w;
+    }
+    int range(int n) { return n > 0 ? (int)(next() % (uint32_t)n) : 0; }
+};
+
+// ---------------------------------------------------------------------------
 //  MemGfx -- CPU desktop, used by tools/preview.cpp
 // ---------------------------------------------------------------------------
 struct MemGfx
@@ -222,6 +291,41 @@ struct MemGfx
     }
 
     void restore() { /* desktop image is supplied by the preview harness */ }
+    void renameWindows(const wchar_t*) { }
+    void restoreWindows() { }
+
+    // 111/255 alpha of src over dst, like the AlphaBlend in salinewin's sines1
+    void alphaBlend(const uint32_t* src, int a /*0..255*/)
+    {
+        for (size_t i = 0; i < px.size(); ++i)
+        {
+            uint32_t s = src[i], d = px[i];
+            px[i] = 0xFF000000u
+                  | ((uint32_t)((cR(d) * (255 - a) + cR(s) * a) / 255) << 16)
+                  | ((uint32_t)((cG(d) * (255 - a) + cG(s) * a) / 255) << 8)
+                  | ((uint32_t)((cB(d) * (255 - a) + cB(s) * a) / 255));
+        }
+    }
+
+    void polyBezier(const Pt p[4], uint32_t color, int width)
+    {
+        float px0 = (float)p[0].x, py0 = (float)p[0].y;
+        for (int i = 1; i <= 64; ++i)
+        {
+            float t = (float)i / 64.0f, u = 1.0f - t;
+            float x = u * u * u * p[0].x + 3 * u * u * t * p[1].x + 3 * u * t * t * p[2].x + t * t * t * p[3].x;
+            float y = u * u * u * p[0].y + 3 * u * u * t * p[1].y + 3 * u * t * t * p[2].y + t * t * t * p[3].y;
+            int steps = (int)(std::max(fabsf(x - px0), fabsf(y - py0)));
+            for (int s = 0; s <= steps; ++s)
+            {
+                float f = steps ? (float)s / steps : 0.0f;
+                int sx = (int)(px0 + (x - px0) * f);
+                int sy = (int)(py0 + (y - py0) * f);
+                for (int o = 0; o < width; ++o) put(sx + o, sy, color);
+            }
+            px0 = x; py0 = y;
+        }
+    }
 
     void captureDesktop(uint32_t* dst, int cw, int ch)
     {
@@ -398,6 +502,87 @@ struct WinGfx
         POINT p; GetCursorPos(&p);
         x = p.x - GetSystemMetrics(SM_XVIRTUALSCREEN);
         y = p.y - GetSystemMetrics(SM_YVIRTUALSCREEN);
+    }
+
+    void alphaBlend(const uint32_t* src, int a)
+    {
+        static HDC     memDC = nullptr;
+        static HBITMAP dib = nullptr;
+        static uint32_t* bits = nullptr;
+        BITMAPINFO bi;
+        ZeroMemory(&bi, sizeof(bi));
+        bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bi.bmiHeader.biWidth = w;
+        bi.bmiHeader.biHeight = -h;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bi.bmiHeader.biCompression = BI_RGB;
+        if (!memDC)
+        {
+            memDC = CreateCompatibleDC(dc);
+            dib = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void**)&bits, nullptr, 0);
+            SelectObject(memDC, dib);
+        }
+        memcpy(bits, src, (size_t)w * h * 4);
+        GdiFlush();
+        BLENDFUNCTION blend = { AC_SRC_OVER, 0, (BYTE)a, 0 };
+        AlphaBlend(dc, 0, 0, w, h, memDC, 0, 0, w, h, blend);
+    }
+
+    void polyBezier(const Pt p[4], uint32_t color, int width)
+    {
+        POINT pts[4] = { { p[0].x, p[0].y }, { p[1].x, p[1].y },
+                         { p[2].x, p[2].y }, { p[3].x, p[3].y } };
+        HPEN pen = CreatePen(PS_SOLID, width, RGB(cR(color), cG(color), cB(color)));
+        HPEN old = (HPEN)SelectObject(dc, pen);
+        PolyBezier(dc, pts, 4);
+        SelectObject(dc, old);
+        DeleteObject(pen);
+    }
+
+    // salinewin's textz payload: every window on the desktop gets renamed.
+    // Titles are saved first and put back when the show ends, because this one
+    // would otherwise outlive us.
+    static BOOL CALLBACK enumProc(HWND hw, LPARAM lp)
+    {
+        WinGfx* self = (WinGfx*)lp;
+        wchar_t buf[260] = {};
+        if (GetWindowTextW(hw, buf, 260) <= 0) return TRUE;
+        if (self->renameTo && wcscmp(buf, self->renameTo) == 0) return TRUE;
+
+        // save the original title once per window, so restoreWindows() can put
+        // everything back exactly as it was
+        bool known = false;
+        for (int i = 0; i < self->titleCount; ++i)
+            if (self->titleHwnd[i] == hw) { known = true; break; }
+
+        if (!known && self->titleCount < 32)
+        {
+            self->titleHwnd[self->titleCount] = hw;
+            wcsncpy(self->titleText[self->titleCount], buf, 255);
+            self->titleText[self->titleCount][255] = 0;
+            ++self->titleCount;
+        }
+        if (self->renameTo) SetWindowTextW(hw, self->renameTo);
+        return TRUE;
+    }
+
+    HWND  titleHwnd[32] = {};
+    wchar_t titleText[32][256] = {};
+    int   titleCount = 0;
+    const wchar_t* renameTo = nullptr;
+
+    void renameWindows(const wchar_t* name)
+    {
+        renameTo = name;
+        EnumWindows(enumProc, (LPARAM)this);
+    }
+    void restoreWindows()
+    {
+        for (int i = 0; i < titleCount; ++i)
+            if (IsWindow(titleHwnd[i])) SetWindowTextW(titleHwnd[i], titleText[i]);
+        titleCount = 0;
+        renameTo = nullptr;
     }
 
     // grab the desktop into a caller-supplied buffer through a cached

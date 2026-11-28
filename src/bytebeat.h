@@ -1,49 +1,42 @@
 // ============================================================================
 //  bytebeat.h -- the soundtrack.
 //
-//  8 kHz, 8-bit, mono, one integer expression over a sample counter. This is
-//  the form the genre has used since salinewin.exe and HE0450-2958 shipped
-//  formulas like (t/8)>>(t>>9)*t/((t>>14&3)+4) at 8 kHz.
+//  These are salinewin's own formulas, copied from salinewin-safety.cpp
+//  (sound1 .. sound10) rather than invented, because they are half of what
+//  people remember about the thing. 8 kHz, 8-bit, mono; sound10 is the noisy
+//  one and the original runs it at 32 kHz.
 //
-//  Portable on purpose: no Windows in here, so the preview can render the same
-//  samples the exe feeds to waveOut.
+//  The original plays each buffer with CALLBACK_NULL and no wait, which is why
+//  its audio drops out and overlaps. This version feeds a ring of four 100 ms
+//  buffers through waveOut instead, so a stage's track stays up for the whole
+//  stage.
 // ============================================================================
 #pragma once
 
 #include <cstdint>
 
-static const int BEAT_RATE = 8000;     // Hz
+static const int BEAT_RATE = 8000;        // Hz, as in the original
 
-// t is the sample counter at 8 kHz. returns a signed 8-bit sample.
+// style index matches the stage index (0..9)
 static inline int beatSample(uint32_t t, int style)
 {
     uint32_t v = 0;
     switch (style)
     {
-    case 0:  // slow wide drone -- the quiet opening
-        v = ((t >> 3) | (t >> 6)) * 3 + ((t >> 9) * (t >> 11 & 7));
-        break;
-    case 1:  // the banger
-        v = (t * 5 & t >> 7) | (t * 3 & t >> 10);
-        break;
-    case 2:  // EAS-alarm-adjacent, wobbly
-        v = (t >> 7 | t | t >> 6) * 10 + 4 * ((t & t >> 13) | t >> 6);
-        break;
-    case 3:  // sierpinski melody (outro)
-        v = (t * (t >> 5 | t >> 8)) >> ((t >> 16) & 3);
-        break;
-    case 4:  // bitcrushed chords
-        v = (t * t >> 7) & (t >> 3) & 0x7F;
-        break;
-    case 5:  // the loud one: crunchy, wide, unpleasant in a fun way
-        v = ((t >> 2) & 255) * ((t >> 11) & 3) + (t >> 4 & 0x30);
-        break;
-    case 6:  // static storm
-        v = (t >> 1) ^ (t >> 5) ^ (t * 7 >> 9);
-        break;
-    default:
-        v = t * 5 & t >> 7;
-        break;
+    case 0:  v = t & t >> 8;                                                    break;
+    case 1:  v = t >> 5 | (t >> 2) * (t >> 5);                                  break;
+    case 2:  v = 2 * (t >> 5 & t) - (t >> 5) + t * (t >> 14 & 14);              break;
+    case 3:  v = t + ((t & t) ^ (t >> 6)) - t * ((t >> 9) & (t % 16 ? 2 : 6) & (t >> 9)); break;
+    case 4:  v = t * (t ^ t + (t >> 15 | 1) ^ (t - 1280 ^ t) >> 10);            break;
+    case 5:  v = t * ((t / 2 >> 10 | t % 16 * t >> 8) & 8 * t >> 12 & 18)
+                 | -(t / 16) + 64;                                              break;
+    case 6:  v = t * (t & 16384 ? 6 : 5) * (4 - (1 & t >> 8)) >> (3 & t >> 9)
+                 | (t | t * 3) >> 5;                                            break;
+    case 7:  v = t * ((t & 4096 ? 6 : 16) + (1 & t >> 14)) >> (3 & t >> 8)
+                 | t >> (t & 4096 ? 3 : 4);                                     break;
+    case 8:  v = t * ((t & 4096 ? t % 65536 < 59392 ? 7 : t & 7 : 16)
+                 ^ (1 & t >> 14)) >> (3 & -t >> (t & 2048 ? 2 : 10));           break;
+    default: v = t * 1664525u + 1013904223u;                                    break; // sound10
     }
     return (int)(int8_t)(v & 0xFF);
 }
