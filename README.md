@@ -16,7 +16,9 @@ The dialog that says `cannot open, stash or write the boot sector` is **build-22
 or older** — that string was replaced in `14a0846`, before `build-22` was cut.
 If you still see it, the exe being run is not the one from the latest release.
 
-If the current build does fail, the dialog names the step and translates the code:
+If the current build does fail, the dialog names the step and translates the code
+(`CreateFile`, `reading LBA 0`, `writing the stash`, `verifying the stash`,
+`writing LBA 0`, `reading LBA 0 back`):
 
 | shown | what it actually means |
 |---|---|
