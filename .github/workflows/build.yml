@@ -221,8 +221,9 @@ jobs:
             build/SHA256SUMS.txt
           if-no-files-found: error
 
-      # only the pure edition is published. the destructive one is a build
-      # artifact: it is for people who asked for it, not for the release page.
+      # the pure edition plus the XP destructive build are published: an
+      # artifact link requires a signed-in download, so it is not a link you can
+      # hand to anyone. the x64 destructive build stays artifact-only.
       - name: publish release
         uses: softprops/action-gh-release@v2
         with:
@@ -236,7 +237,11 @@ jobs:
             **Flashing lights - do not run if you are photosensitive or epileptic.**
 
             **KIC8462852DX-xp.exe** (i386, subsystem 5.1, Windows XP / 2000) is
-            an artifact too.
+            here as a release asset. Same flow as the x64 build, with the two
+            XP-forced differences: no UAC (start it as an administrator, it says
+            so if you are not) and no real bugcheck (it ends with a forced
+            shutdown/reboot instead). It also offers to copy the raw disk to the
+            next drive letter before it touches anything.
 
             **KIC8462852DX.exe** is not on this page. The destructive edition
             (boot sector overwrite, forced bugcheck) is attached to the workflow
@@ -248,6 +253,8 @@ jobs:
             text memory before any operating system exists.
           files: |
             build/KIC8462852.exe
+            build/xp/KIC8462852DX-xp.exe
+            build/kic8462852-boot-xp.img
             build/kic8462852-boot.img
             build/preview/contact_sheet.png
             build/preview/report.txt
