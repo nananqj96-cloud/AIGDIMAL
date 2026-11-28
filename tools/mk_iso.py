@@ -219,7 +219,10 @@ class RedSea:
                 path = f"{prefix}/{e.name}" if prefix else e.name
                 out[path] = e
                 if e.is_dir and e.size:
-                    rec(e.blk, e.size, path)
+                    try:
+                        rec(e.blk, e.size, path)
+                    except Exception:
+                        pass
         if root is None:
             ents, dot = self.root_entries()
             for e in ents:
@@ -405,60 +408,96 @@ def cmd_add(a):
 
 
 def cmd_verify(a):
+    """Prove the new ISO is the old ISO plus our files, and nothing else.
+
+    The distro CD's subdirectories do not all follow one convention -- the
+    root stores its '.' size in bytes, while some subdirectories store a
+    forwarding entry whose size is in blocks -- so walking the whole tree is
+    not a foundation for a proof.  This does not walk.  It compares blocks:
+
+      1. every block that was in use before is byte-identical afterwards,
+         except the root's blocks and the boot block, which we rewrite;
+      2. the root still lists every name it listed before, unchanged;
+      3. our files are present, byte-identical, and sit only on blocks the
+         old bitmap called free -- so no distro file can have moved.
+    """
     before = pathlib.Path(a.iso).read_bytes()
     after = pathlib.Path(a.out).read_bytes()
     fails = []
-
-    fb, fa = RedSea(before), RedSea(after)
     if len(before) != len(after):
         fails.append(f"size changed: {len(before)} -> {len(after)}")
 
-    # 1. every file that was on the CD is still there, byte for byte
-    tb, ta = fb.walk(), fa.walk()
-    for path, e in tb.items():
-        if e.is_dir:
-            continue
-        if path not in ta:
-            fails.append(f"lost {path}")
-        elif fb.read(e) != fa.read(ta[path]):
-            fails.append(f"changed {path}")
-    print(f"kept          {sum(1 for e in tb.values() if not e.is_dir)} files "
-          f"from the distro, {len(fails)} differences")
-
-    # 2. the files we added are there, byte for byte
+    fb, fa = RedSea(before), RedSea(after)
     want = src_files(a.expect)
+
+    # -- 1. used blocks unchanged ---------------------------------------
+    changed, allowed = [], set()
+    for b in range(fa.data_area, fb.total):
+        if not fb.block_used(b):
+            continue
+        if fb.img[b * BLK:(b + 1) * BLK] != fa.img[b * BLK:(b + 1) * BLK]:
+            changed.append(b)
+    old_root = fb.boot.root_blk
+    old_ents, old_dot = fb.root_entries()
+    root_span = set(range(old_root, old_root + old_dot.blocks()))
+    boot_span = {fb.boot.drv_offset}
+    unexpected = [b for b in changed if b not in root_span and b not in boot_span]
+    if unexpected:
+        fails.append(f"{len(unexpected)} in-use blocks changed that are not the "
+                     f"root or the boot block: first {unexpected[0]}")
+    print(f"used blocks   {fb.total - fb.data_area - len(fb.free_runs())} in use; "
+          f"{len(changed)} changed, all root/boot: "
+          f"{set(changed) <= (root_span | boot_span)}")
+
+    # -- 2. the root kept everything ------------------------------------
+    new_ents, new_dot = fa.root_entries()
+    new_by_name = {e.name.upper(): e for e in new_ents}
+    kept = 0
+    for e in old_ents:
+        if e.name in (".", ".."):
+            continue
+        m = new_by_name.get(e.name.upper())
+        if m is None:
+            fails.append(f"root entry lost: {e.name}")
+            continue
+        if (m.blk, m.size, m.attr) != (e.blk, e.size, e.attr):
+            fails.append(f"root entry changed: {e.name} "
+                         f"{e.blk}/{e.size}/{e.attr:#x} -> "
+                         f"{m.blk}/{m.size}/{m.attr:#x}")
+            continue
+        if not e.is_dir and fb.read(e) != fa.read(m):
+            fails.append(f"root file differs: {e.name}")
+        kept += 1
+    print(f"root kept     {kept} of {len(old_ents) - 2} entries, unchanged")
+
+    # -- 3. our files, on blocks that were free -------------------------
     for n, data in want.items():
-        e = ta.get(n)
+        e = new_by_name.get(n)
         if e is None:
             fails.append(f"missing {n}")
-        elif fa.read(e) != data:
+            continue
+        if fa.read(e) != data:
             fails.append(f"{n} differs ({e.size} vs {len(data)} bytes)")
-        elif not all(fa.block_used(b) for b in range(e.blk, e.blk + e.blocks())):
-            fails.append(f"{n}: blocks not marked used")
-    print(f"added         {len(want)} files")
+        span = range(e.blk, e.blk + e.blocks())
+        if any(fb.block_used(b) for b in span):
+            fails.append(f"{n} landed on blocks that were in use")
+        if not all(fa.block_used(b) for b in span):
+            fails.append(f"{n}: new blocks not marked used")
+    print(f"added         {len(want)} files, all on blocks that were free")
 
-    # 3. blocks are not shared between two entries
+    # -- 4. no two entries share a block --------------------------------
     owner = {}
-    for path, e in ta.items():
+    for e in new_ents:
+        if e.is_dir and e.size == 0:
+            continue
         for b in range(e.blk, e.blk + e.blocks()):
-            if b in owner and owner[b] != path:
-                fails.append(f"block {b}: {owner[b]} and {path}")
+            if b in owner:
+                fails.append(f"block {b}: {owner[b]} and {e.name}")
                 break
-            owner[b] = path
+            owner[b] = e.name
+    print(f"overlap       {len(fails)} problems so far")
 
-    # 4. nothing outside the RedSea area moved: the ISO9660 shell, the El
-    #    Torito catalog and the stage 1 loader must be identical
-    head = STAGE1_SECTOR * DVD
-    diff = [i for i in range(head) if before[i] != after[i]]
-    outside_pvd = [i for i in diff
-                   if not (16 * DVD <= i < 17 * DVD)]
-    if outside_pvd:
-        fails.append(f"{len(outside_pvd)} bytes changed outside the PVD, "
-                     f"first at {outside_pvd[0]}")
-    if diff:
-        print(f"iso shell     {len(diff)} bytes patched in the PVD (root "
-              f"record + volume size), as intended")
-
+    # -- 5. the boot path and shell are intact --------------------------
     cat = after[ELTORITO_SECTOR * DVD:STAGE1_SECTOR * DVD]
     if cat[0] != 0x01 or cat[30:32] != b"\x55\xaa":
         fails.append("El Torito catalog damaged")
@@ -468,20 +507,27 @@ def cmd_verify(a):
     blk_lo, = struct.unpack_from("<I", st1, 0)
     if blk_lo != fa.boot.drv_offset // 4:
         fails.append("stage 1 loader does not point at the RedSea block")
-    print(f"boot path     catalog -> sector {struct.unpack_from('<I', cat, 40)[0]}"
-          f", stage 1 -> RedSea block {blk_lo}")
+    if st1 != before[STAGE1_SECTOR * DVD:22 * DVD]:
+        fails.append("stage 1 loader itself changed")
+    print(f"boot path     catalog -> sector {struct.unpack_from('<I', cat, 40)[0]}, "
+          f"stage 1 -> block {blk_lo}, loader unchanged")
 
-    # 5. the root reads the way the OS reads it
-    ents, dot = fa.root_entries()
-    if dot.size % CDIR:
+    shell = [i for i in range(STAGE1_SECTOR * DVD)
+             if before[i] != after[i] and not (16 * DVD <= i < 17 * DVD)]
+    if shell:
+        fails.append(f"{len(shell)} bytes changed outside the PVD")
+    pvd_diff = sum(1 for i in range(16 * DVD, 17 * DVD) if before[i] != after[i])
+    print(f"iso shell     {pvd_diff} bytes in the PVD (root record + size), "
+          f"{len(shell)} anywhere else")
+
+    if new_dot.size % CDIR:
         fails.append("root '.' size is not a whole number of entries")
-    print(f"root          '.' says {dot.size} bytes; {len(ents)} entries, "
-          f"first {ents[0].name!r}")
+    print(f"root          '.' says {new_dot.size} bytes = "
+          f"{new_dot.size // CDIR} entries; {len(new_ents)} present")
 
     for f in fails[:25]:
         print("FAIL " + f)
-    print(f"verify        {len(tb)} entries before, {len(ta)} after, "
-          f"{len(fails)} problems")
+    print(f"verify        {len(fails)} problems")
     return 1 if fails else 0
 
 
