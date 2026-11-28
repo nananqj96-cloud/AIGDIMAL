@@ -9,6 +9,25 @@ A GDI-ware for a YouTube video. Two binaries, one tree, one shared show.
 | `KIC8462852DX-xp.exe` | **XP edition.** i386, subsystem 5.1, Windows XP / 2000. Same flow, minus UAC and minus the bugcheck (XP cannot raise one from user mode); ends in `InitiateSystemShutdownExW` with force. |
 | `kic8462852-boot.img` | 64 MiB bootable GPT image whose LBA 0 is the payload sector, so the sector can be booted and filmed without a disk being written. |
 
+## read this before reporting the MBR dialog
+
+Every dialog now carries the build id, e.g. `the MBR was not written. [build-26]`.
+The dialog that says `cannot open, stash or write the boot sector` is **build-22
+or older** — that string was replaced in `14a0846`, before `build-22` was cut.
+If you still see it, the exe being run is not the one from the latest release.
+
+If the current build does fail, the dialog names the step and translates the code:
+
+| shown | what it actually means |
+|---|---|
+| `failed at: CreateFile` + error 5 | not an administrator. On XP this is gated on the **account the process was started from**, not on the token it carries, so "run as" can still fail. Log in as an admin and double-click. |
+| `failed at: writing LBA 0` + error 87 | the driver refused every write strategy, including the no-seek write salinewin uses. Disk or controller limit. |
+| error 19 | write protected — a virtual disk marked read-only in the VM settings. |
+
+The volume lock and dismount are advisory only: neither can abort the write any
+more, because the dismount cannot succeed when the exe runs off the only fixed
+volume, and blaming that was the original bug.
+
 ## flow, in order
 
 ```
