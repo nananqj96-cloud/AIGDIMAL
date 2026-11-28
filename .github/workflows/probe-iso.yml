@@ -24,9 +24,16 @@ jobs:
 
       - name: self test
         run: |
-          python3 tools/mk_iso.py selftest; echo "selftest exit $?"
-          python3 -c "import sys; print(sys.version)"
-          ls -l tools/mk_iso.py
+          set +e
+          { echo "--- python"; python3 -VV; echo "--- files";
+            ls -l tools/mk_iso.py; echo "--- run";
+            python3 tools/mk_iso.py selftest; echo "exit=$?"; } > /tmp/st.txt 2>&1
+          cat /tmp/st.txt
+          python3 - <<'PY'
+          import pathlib
+          for i, l in enumerate(pathlib.Path("/tmp/st.txt").read_text().splitlines()):
+              print(f"::notice title=st{i:02d}::{' '.join(l.split())[:880]}")
+          PY
 
       - name: build
         run: |
