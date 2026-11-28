@@ -36,8 +36,15 @@ lines = [
 ]
 
 def cy(s):
-    """A HolyC string literal. Backslash-n in the source means a real newline."""
-    return '"' + s.replace('"', '\\"') + '"'
+    """A HolyC string literal.
+
+    The dump escapes a newline as a literal backslash-n. Inside a HolyC string
+    that same backslash-n IS a newline, so the text is copied straight through --
+    a real newline in the C++ source would break the C++ front end instead.
+
+    A trailing \\ in the body is a line continuation for HolyC, so it is doubled.
+    """
+    return '"' + s.replace('"', '\\"').replace('\\', '\\\\').replace('\\\\"', '\\"') + '"'
 
 group = None
 for row in raw.splitlines():
