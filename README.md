@@ -70,9 +70,19 @@ Same payload, built `-m32` against an XP-era header set:
 * **it offers a disk copy first.** `src/xp/launch_xp.h` offers to copy
   `\\.\PhysicalDrive0` to a raw file on the next drive letter, because a VM
   running XP has no snapshots and no image tool.
+* **which binary to use on XP:** `KIC8462852DX-xp.exe` (i386). The plain
+  `KIC8462852.exe` is x86-64 and will not start on 32-bit XP at all; even on
+  XP x64 it needs Vista, because of the disk-free manifest and the APIs above.
 * **`src/xp/deps/` is generated.** `tools/bundle_xp.py` copies the five show
   headers with normalised includes; `--check` fails CI if they go stale, so the
   payload cannot silently drift from the other two builds.
+
+`SetProcessDPIAware` is resolved with `GetProcAddress` in **every** edition, not
+just XP. A static import of it makes XP kill the image at load time with
+*"The procedure entry point SetProcessDPIAware could not be located in
+USER32.dll"* before `WinMain` runs — which is what the pure x64 build did. CI now
+fails on a static import of any Vista+ export (`tools/audit_imports.py`,
+`VISTA_ONLY` list).
 
 XP quirks handled in the shared code, since one source builds all three:
 `RegGetValueW` → `RegQueryValueExW` (`regStr`), `__cpuid` → `<cpuid.h>`

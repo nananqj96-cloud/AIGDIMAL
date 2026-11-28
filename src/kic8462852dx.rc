@@ -2,7 +2,7 @@
 // that asks for admin, so elevation happens before anything else runs.
 #include <windows.h>
 
-1 RT_MANIFEST "kic8462852dx.manifest"
+1 RT_MANIFEST "src/kic8462852dx.manifest"
 
 1 VERSIONINFO
 FILEVERSION     2,0,0,0

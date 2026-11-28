@@ -89,7 +89,7 @@ jobs:
           # -m32 on the x86_64 target is not a 32-bit toolchain: that needs the
           # i686 package, which is why the XP build uses i686-* explicitly
           i686-w64-mingw32-g++ --version | head -1
-          i686-w64-mingw32-windres -I src src/kic8462852dx_xp.rc \
+          i686-w64-mingw32-windres src/kic8462852dx_xp.rc \
             -O coff -o build/xp/dx_xp.res
           i686-w64-mingw32-g++ -std=c++17 -O2 -mwindows \
             -Wall -Wextra -Wno-unused-parameter \
@@ -141,7 +141,7 @@ jobs:
 
       - name: build destructive edition
         run: |
-          $RC -I src src/kic8462852dx.rc -O coff -o build/dx.res
+          $RC src/kic8462852dx.rc -O coff -o build/dx.res
           $CXX -std=c++17 -O2 -mwindows -Wall -Wextra -Wno-unused-parameter \
             -static -static-libgcc -static-libstdc++ -Isrc -Ibuild \
             -Wl,--subsystem,windows \
@@ -152,10 +152,14 @@ jobs:
 
       - name: show the manifest is in the image
         run: |
-          # requireAdministrator has to be inside the exe, or UAC never happens
-          strings -a build/KIC8462852DX.exe | grep -i "requireAdministrator" \
-            && echo "manifest: requireAdministrator present" \
-            || (echo "manifest missing" && exit 1)
+          # requireAdministrator has to be inside the exe, or UAC never happens.
+          # a missing .res does not fail the link, so this is checked explicitly.
+          strings -a build/KIC8462852DX.exe | grep -qi "requireAdministrator" \
+            && echo "::notice::x64 manifest: requireAdministrator present" \
+            || { echo "::error title=manifest::x64 exe has no requireAdministrator"; exit 1; }
+          strings -a build/xp/KIC8462852DX-xp.exe | grep -qi "KIC 8462852 DX" \
+            && echo "::notice::xp manifest: present" \
+            || { echo "::error title=manifest::xp exe has no manifest"; exit 1; }
 
       - name: audit both binaries
         run: |

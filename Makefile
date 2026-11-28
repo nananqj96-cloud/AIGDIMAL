@@ -36,7 +36,7 @@ $(BUILD)/mbr_blob.h: src/boot/boot.asm src/boot/mkmbr.py
 # ---- the destructive edition
 dx: $(BUILD)/KIC8462852DX.exe
 $(BUILD)/KIC8462852DX.exe: src/main_dx.cpp src/app.h src/mbr.h $(BUILD)/mbr_blob.h
-	$(RC) -I src src/kic8462852dx.rc -O coff -o $(BUILD)/dx.res
+	$(RC) src/kic8462852dx.rc -O coff -o $(BUILD)/dx.res
 	$(CXX) $(CXXFLAGS) -Wl,--subsystem,windows src/main_dx.cpp $(BUILD)/dx.res \
 	       -o $@ $(LDLIBS)
 
@@ -56,7 +56,7 @@ xp: $(BUILD)/xp/KIC8462852DX-xp.exe
 $(BUILD)/xp/KIC8462852DX-xp.exe: src/xp/main_xp.cpp src/xp/launch_xp.h $(BUILD)/xp/mbr_blob.h
 	@mkdir -p $(BUILD)/xp
 	$(PYTHON) tools/bundle_xp.py --check
-	$(XP_RC) -I src src/kic8462852dx_xp.rc -O coff -o $(BUILD)/xp/dx_xp.res
+	$(XP_RC) src/kic8462852dx_xp.rc -O coff -o $(BUILD)/xp/dx_xp.res
 	$(XP_CXX) $(CXXFLAGS) -Isrc/xp/deps -Isrc/xp -I$(BUILD)/xp \
 	       -Wl,--subsystem,windows \
 	       -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1 \

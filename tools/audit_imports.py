@@ -109,6 +109,21 @@ DX_REQUIRED = [
     "DeviceIoControl",    # FSCTL_LOCK_VOLUME / FSCTL_DISMOUNT_VOLUME
 ]
 
+# Every export that only exists from Vista / 7 onward. A static import of any of
+# these is fatal on XP: the loader refuses the image before WinMain, with exactly
+# the dialog "The procedure entry point X could not be located in ...". Anything
+# from this list must be resolved through GetProcAddress instead.
+VISTA_ONLY = [
+    "SetProcessDPIAware", "RegGetValueW", "RegGetValueA", "GetTickCount64",
+    "InitializeCriticalSectionEx", "GetSystemTimePreciseAsFileTime",
+    "CancelIoEx", "GetFinalPathNameByHandleW", "SetThreadStackGuarantee",
+    "InitOnceExecuteOnce", "FlsAlloc", "FlsFree", "FlsSetValue",
+    "CreateEventExW", "CreateMutexExW", "CreateSemaphoreExW",
+    "InitializeSRWLock", "AcquireSRWLockExclusive", "TryAcquireSRWLockExclusive",
+    "SleepConditionVariableSRW", "CreateSymbolicLinkW", "GetLongPathNameW",
+    "StrCmpLogicalW", "SHGetKnownFolderPath", "DPIAwareness",
+]
+
 # things that must never appear even in the destructive edition
 DX_NEVER = [
     "socket", "wsastartup", "internetopen", "urldownloadtofile", "winhttp",
@@ -116,6 +131,23 @@ DX_NEVER = [
     "writeprocessmemory", "createremotethread", "setwindowshookex",
     "getasynckeystate", "blockinput",
 ]
+
+
+def check_xp_safe(imports, label):
+    """no statically imported Vista+ export: the image has to load on XP"""
+    bad = []
+    for dll, names in imports.items():
+        for n in names:
+            for v in VISTA_ONLY:
+                if n.lower() == v.lower():
+                    bad.append("%s!%s" % (dll, n))
+    if bad:
+        print("\nXP LOAD FAILURE PREDICTED: %s" % label)
+        for b in bad:
+            print("  - %s is not exported before Vista -> use GetProcAddress" % b)
+        return 1
+    print("xp-safe  : %s imports no Vista+ export" % label)
+    return 0
 
 
 def audit_dx(path, imports, machine=0x8664):
@@ -157,6 +189,8 @@ def main():
     if dx:
         machine, subsystem, imports = read_imports(path)
         print("file      :", path)
+        if check_xp_safe(imports, path):
+            raise SystemExit(1)
         return audit_dx(path, imports, machine)
     machine, subsystem, imports = read_imports(path)
 
@@ -170,6 +204,8 @@ def main():
     print("total     :", total, "imports from", len(imports), "modules")
 
     problems = []
+    if check_xp_safe(imports, path):
+        problems.append("static import of a Vista+ export (will not load on XP)")
 
     if machine != 0x8664:
         problems.append("not an x86-64 image")

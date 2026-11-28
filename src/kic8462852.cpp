@@ -289,9 +289,22 @@ static void payload()
 // ---------------------------------------------------------------------------
 //  entry
 // ---------------------------------------------------------------------------
+// SetProcessDPIAware is Vista+. A static import of it makes Windows XP abort
+// the load with "The procedure entry point SetProcessDPIAware could not be
+// located in USER32.dll" before a single line of this runs, so it is resolved
+// at run time and simply skipped where it does not exist.
+static void dpiAware()
+{
+    typedef BOOL (WINAPI *Fn)();
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    if (!user32) return;
+    Fn fn = (Fn)GetProcAddress(user32, "SetProcessDPIAware");
+    if (fn) fn();
+}
+
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
 {
-    SetProcessDPIAware();
+    dpiAware();
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
 
     const wchar_t* cap1 = L"KIC 8462852  -  warning 1 of 2";
