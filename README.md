@@ -27,6 +27,25 @@ dialogues gets a No, the process returns without opening a disk handle at all.
 
 ## the disk write (`src/mbr.h`)
 
+The old version reported a bare `GetLastError()` and surfaced a stale code
+(`error 87`, `ERROR_INVALID_PARAMETER`) for what was really a volume that would
+not dismount. Now every step records its own result and the dialog names the step:
+
+* the volume handle is an **optimisation, never a requirement** — XP/2000 let a
+  raw write through with only `FSCTL_LOCK_VOLUME`, and when the exe is running
+  off the only fixed volume, the dismount cannot succeed at all. Both failures
+  are recorded and neither aborts.
+* the target volume is chosen by asking the drive for its extents and preferring
+  one that is not the volume the exe is running from.
+* raw reads/writes use an aligned buffer and a `TrySetFilePointer/ReadFile`
+  pair; on failure the geometry is pushed with `IOCTL_DISK_SET_DRIVE_GEOMETRY`
+  plus `FSCTL_ALLOW_EXTENDED_DASD_IO` and the identical transfer is retried,
+  because some XP-era IDE drivers want that first.
+* the stash tries LBA 1/34 and then walks forward up to six sectors, verifying
+  each; **whichever sector it actually landed on is patched into the boot
+  sector's DAP** (`BOOT_STASH_OFF`, emitted by `mkmbr.py`), so the sector always
+  reads back from the right place.
+
 1. `\\.\C:` with `GENERIC_READ|GENERIC_WRITE`, `FSCTL_LOCK_VOLUME`, `FSCTL_DISMOUNT_VOLUME`, both handles held open.
 2. `\\.\PhysicalDrive0`, read LBA 0.
 3. GPT detection: partition entry 1 type `0xEE`.

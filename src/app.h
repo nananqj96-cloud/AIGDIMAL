@@ -235,9 +235,10 @@ static void runPayload(double seconds)
 // ---------------------------------------------------------------------------
 static void reportFailure(const wchar_t* why, DWORD err)
 {
-    wchar_t buf[512];
+    wchar_t buf[1024];
     wsprintfW(buf,
-              L"the MBR was not written.\n\n%s\nerror %lu (0x%08lX)\n\n"
+              L"the MBR was not written.\n\n"
+              L"failed at: %s\nerror %lu (0x%08lX)\n\n"
               L"the show still ran. nothing on this machine was changed.",
               why, err, err);
     MessageBoxW(nullptr, buf, L"KIC 8462852 DX", MB_OK | MB_ICONERROR | MB_TOPMOST);
@@ -296,21 +297,24 @@ static int appMain(HINSTANCE hInst, bool restoreOnly)
     // ---- 5. the disk, before anything is drawn
     MbrTarget t;
     bool wrote = false;
-    MbrTarget saved;
-    if (mbrOpen(t))
+    if (mbrOpen(t) && mbrPrepare(t))
     {
-        if (mbrPrepare(t))
-        {
-            saved = t;
-            wchar_t path[512];
-            mbrBackupPath(path, 512);
-            mbrBackupFile(t, path);       // best effort; the stash below is the
+        wchar_t path[512];
+        mbrBackupPath(path, 512);
+        mbrBackupFile(t, path);           // best effort; the stash below is the
                                           // one that matters
-            if (mbrStash(t))
-                wrote = mbrCommit(t);
-        }
+        if (mbrStash(t))
+            wrote = mbrCommit(t);
     }
-    DWORD failErr = t.lastError ? t.lastError : GetLastError();
+
+    // every failure carries the step that produced it and that step's own
+    // error code; a bare GetLastError() here would report a stale code
+    DWORD failErr = t.errWrite ? t.errWrite
+                  : t.errStash ? t.errStash
+                  : t.errVerify ? t.errVerify
+                  : t.errRead ? t.errRead
+                  : t.errOpen ? t.errOpen
+                  : t.errLock;
 
     // ---- 6. the show, whether or not the disk cooperated
     runPayload(SHOW_LENGTH + 0.4);
@@ -326,7 +330,7 @@ static int appMain(HINSTANCE hInst, bool restoreOnly)
         Sleep(4000);
     }
 
-    if (!wrote) reportFailure(L"cannot open, stash or write the boot sector.", failErr);
-    if (saved.disk != INVALID_HANDLE_VALUE || t.disk != INVALID_HANDLE_VALUE) mbrClose(t);
+    if (!wrote) reportFailure(t.stage, failErr);
+    mbrClose(t);
     return wrote ? 0 : 2;
 }

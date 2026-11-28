@@ -186,7 +186,8 @@ dap:
     .byte 16, 0
     .word 1
     .word 0x7C00, 0
-    .quad 1
+stash_lba:
+    .quad 1                          # patched by the exe to the LBA it used
 
 msg_name: .asciz "arena.ai"
 msg_body: .asciz "no boot sector here"
