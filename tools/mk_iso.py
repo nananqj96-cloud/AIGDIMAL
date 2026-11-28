@@ -53,6 +53,27 @@ ELTORITO_SECTOR = 20
 STAGE1_SECTOR = 21
 
 
+STAGE1_MSG = b"TempleOS requires a 64-bit capable processor."
+
+
+def stage1_fields(img):
+    """The four U16s BootDVD.HC patches, found by the string before them.
+
+    The loader keeps them as DU16 pairs, not one U32:
+        BDVD_BLK_LO, BDVD_BLK_HI   the 2048-sector number of the RedSea block
+        BDVD_BLK_CNT               how many 2048-sectors to read
+        BDVD_SHIFT_BLKS            which 512-block inside that sector
+    Looking them up by the message that precedes them beats trusting an
+    offset: the loader is assembled by TempleOS's own assembler.
+    """
+    at = img.find(STAGE1_MSG, STAGE1_SECTOR * DVD, 22 * DVD)
+    if at < 0:
+        raise SystemExit("the stage 1 loader's message is not in sector 21")
+    lo = at + len(STAGE1_MSG) + 1                     # past the terminating zero
+    blk_lo, blk_hi, cnt, shift = struct.unpack_from("<4H", img, lo)
+    return dict(at=lo, blk_lo=blk_lo, blk_hi=blk_hi, cnt=cnt, shift=shift)
+
+
 class Boot:
     """CRedSeaBoot.  Only the numbers are ours to change; the code is kept."""
 
@@ -503,11 +524,19 @@ def cmd_verify(a):
     st1_b, st1_a = before[STAGE1_SECTOR * DVD:22 * DVD], after[STAGE1_SECTOR * DVD:22 * DVD]
     if st1_b != st1_a:
         fails.append("stage 1 loader changed")
-    blk_lo, = struct.unpack_from("<I", st1_a, 0)
-    if blk_lo != fa.boot.drv_offset // 4:
-        fails.append("stage 1 does not point at the RedSea block")
-    print(f"boot path     catalog sector {struct.unpack_from('<I', cat, 40)[0]}, "
-          f"stage 1 -> block {blk_lo}, both unchanged")
+    f_b, f_a = stage1_fields(before), stage1_fields(after)
+    want_sector = fa.boot.drv_offset // 4
+    got_sector = f_a["blk_lo"] | (f_a["blk_hi"] << 16)
+    if got_sector != want_sector:
+        fails.append(f"stage 1 loads sector {got_sector}, filesystem is at "
+                     f"{want_sector}")
+    if f_a["shift"] != fa.boot.drv_offset % 4:
+        fails.append("stage 1 shift does not match the filesystem")
+    if f_a != f_b:
+        fails.append("stage 1 patch fields changed")
+    print(f"boot path     catalog -> sector {struct.unpack_from('<I', cat, 40)[0]}; "
+          f"stage 1 loads sector {got_sector}, count {f_a['cnt']}, "
+          f"shift {f_a['shift']} -- fields unchanged since the distro")
 
     # -- 5. the boot block's numbers ------------------------------------
     print(f"boot block    sects {fb.boot.sects} -> {fa.boot.sects}, "
