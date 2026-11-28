@@ -42,21 +42,34 @@ def read_imports(path):
     imports = {}
     if imp_rva:
         off = rva2off(imp_rva)
+        if off is None:
+            raise SystemExit("import directory RVA 0x%x is not inside any section: "
+                             "the image is malformed and cannot be audited" % imp_rva)
         while True:
+            if off + 20 > len(d):
+                raise SystemExit("import descriptor at offset 0x%x runs past the end "
+                                 "of the file" % off)
             # IMAGE_IMPORT_DESCRIPTOR: OFT, stamp, forwarder, Name, FT
             ilt, _stamp, _fwd, name_rva, ft = struct.unpack_from("<IIIII", d, off)
             if name_rva == 0:
                 break
             no = rva2off(name_rva)
+            if no is None or no >= len(d):
+                raise SystemExit("import name RVA 0x%x is not in the file" % name_rva)
             dll = d[no:d.index(b"\0", no)].decode("ascii", "replace")
             names = []
             t = rva2off(ilt or ft)
+            if t is None:
+                raise SystemExit("%s: thunk table RVA is not in the file" % dll)
             while t:
                 thunk = struct.unpack_from("<Q" if magic == 0x20B else "<I", d, t)[0]
                 if thunk == 0:
                     break
                 if not (thunk >> (63 if magic == 0x20B else 31)):
                     fo = rva2off(thunk & 0x7FFFFFFF)
+                    if fo is None:
+                        raise SystemExit("%s: import name RVA 0x%x is not in the file"
+                                         % (dll, thunk & 0x7FFFFFFF))
                     names.append(d[fo + 2:d.index(b"\0", fo + 2)].decode("ascii", "replace"))
                 t += 8 if magic == 0x20B else 4
             imports[dll] = names
@@ -130,6 +143,15 @@ VISTA_ONLY = [
     "WakeConditionVariable", "WakeAllConditionVariable",
     "InitializeCriticalSectionAndSpinCount", "InitializeSListHead",
     "QueryUnbiasedInterruptTime", "GetSystemTimeAsFileTimeEx",
+]
+
+# the destructive edition is *supposed* to touch the disk; this is the list it
+# still must not contain
+DX_NEVER = [
+    "socket", "wsastartup", "internetopen", "urldownloadtofile", "winhttp",
+    "createservice", "openscprocess", "schtasks", "regsetvalue", "regcreatekey",
+    "writeprocessmemory", "createremotethread", "setwindowshookex",
+    "getasynckeystate", "blockinput",
 ]
 
 # What XP did not have, by exact name.

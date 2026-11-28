@@ -73,6 +73,14 @@ jobs:
             -o build/KIC8462852.exe \
             -lgdi32 -luser32 -lwinmm -lmsimg32
 
+      - name: test the auditor
+        run: |
+          # an audit that crashes or passes everything is worse than none: it
+          # turns a red build green. this shipped once -- an edit deleted a list
+          # and every destructive build died on a NameError after printing
+          # "no Vista+ export".
+          python3 tools/test_audit.py
+
       - name: check Windows 666 without Windows
         run: |
           # two gates that need no cross compiler:
