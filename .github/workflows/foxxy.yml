@@ -20,7 +20,6 @@ jobs:
       # tutorials, both editors, the palette, and -- most importantly -- that
       # every TempleOS function the HolyC calls really exists.
       - name: the pfox language
-        working-directory: foxxy
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter -Ifoxxy/pfox \
             foxxy/pfox/compile.cpp foxxy/pfox/tutorial.cpp \
@@ -29,7 +28,6 @@ jobs:
           /tmp/test_pfox | tail -3
 
       - name: the tutorial is complete and every example compiles
-        working-directory: foxxy
         run: |
           g++ -std=c++17 -O2 -Ifoxxy/pfox \
             foxxy/pfox/compile.cpp foxxy/pfox/tutorial.cpp \
@@ -38,7 +36,6 @@ jobs:
           /tmp/test_tutorial | tail -3
 
       - name: two editors, one UI
-        working-directory: foxxy
         run: |
           g++ -std=c++17 -O2 -Ifoxxy/pfox \
             foxxy/pfox/compile.cpp foxxy/pfox/tutorial.cpp \
