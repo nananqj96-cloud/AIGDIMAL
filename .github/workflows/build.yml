@@ -288,6 +288,8 @@ jobs:
             build/kic8462852-boot-xp.img
             build/boot-xp.bin
             build/xp/audit-xp.txt
+            build/win666/sheet.png
+            build/win666-story.txt
             build/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -332,6 +334,14 @@ jobs:
 
             **Flashing lights - do not run if you are photosensitive or epileptic.**
 
+            Both editions run **Windows 666**: five serious warnings, then the
+            boot sector is overwritten, then a fake Windows installer that turns
+            red at 50 % and asks about a missing file, a cursed desktop with
+            `notes.exe` and a door in the start menu, and finally `clickme.exe`,
+            which drags My Computer into the Recycle Bin and ends in a bugcheck.
+            `sheet.png` on this page is fifteen real frames of it, drawn by the
+            same code the exe runs.
+
             **KIC8462852DX-xp.exe** (i386, subsystem 5.1, Windows XP / 2000) is
             here as a release asset. Same flow as the x64 build, with the two
             XP-forced differences: no UAC (start it as an administrator, it says
@@ -354,6 +364,8 @@ jobs:
             build/kic8462852-boot.img
             build/preview/contact_sheet.png
             build/preview/report.txt
+            build/win666/sheet.png
+            build/win666-report.txt
             build/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
