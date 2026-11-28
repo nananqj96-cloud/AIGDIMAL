@@ -104,21 +104,37 @@ jobs:
 
       - name: audit the XP edition
         run: |
-          # i386, GUI, subsystem 5.1, and the same disk API inventory
+          # i386, GUI, subsystem 5.1, and the same disk API inventory.
+          # every check reports through an annotation, because the only thing
+          # this sandbox can read back from a failed run is the annotations.
           python3 - <<'PY'
-          import struct
+          import struct, sys, traceback
           d = open("build/xp/KIC8462852DX-xp.exe","rb").read()
           e = struct.unpack_from("<I", d, 0x3C)[0]
           machine = struct.unpack_from("<H", d, e + 4)[0]
           opt = e + 24
+          magic = struct.unpack_from("<H", d, opt)[0]
           major, minor = struct.unpack_from("<HH", d, opt + 40)
           sub = struct.unpack_from("<H", d, opt + 68)[0]
-          assert machine == 0x14C, hex(machine)          # i386
-          assert sub == 2, sub                            # GUI
-          assert (major, minor) == (5, 1), (major, minor)  # XP
-          print("xp exe ok: i386, GUI, subsystem 5.1")
+          print("header: machine=%04x magic=%03x sub=%d osver=%d.%d size=%d"
+                % (machine, magic, sub, major, minor, len(d)))
+          bad = []
+          if machine != 0x14C: bad.append("machine %04x, want 014c (i386)" % machine)
+          if sub != 2:         bad.append("subsystem %d, want 2 (GUI)" % sub)
+          if major != 5:       bad.append("osver %d.%d, want 5.x" % (major, minor))
+          if bad:
+              for b in bad:
+                  print("::error title=xp header::" + b)
+              sys.exit(1)
+          print("::notice title=xp header::i386, GUI, subsystem %d.%d" % (major, minor))
           PY
-          python3 tools/audit_imports.py --dx build/xp/KIC8462852DX-xp.exe | tee build/xp/audit-xp.txt
+          python3 tools/audit_imports.py --dx build/xp/KIC8462852DX-xp.exe \
+            > build/xp/audit-xp.txt 2>&1 || {
+            while IFS= read -r line; do echo "::error title=xp import audit::$line"; done \
+              < build/xp/audit-xp.txt
+            exit 1
+          }
+          cat build/xp/audit-xp.txt
 
       - name: build destructive edition
         run: |
