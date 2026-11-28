@@ -104,8 +104,8 @@ static const uint32_t* mangle(G& g, P& rng, const Clock& c,
         for (int x = 0; x < W; ++x)
             out[(size_t)y * W + x] = base[(size_t)y * W + x];
 
-    int bands = 3 + severity * 2 + (int)(c.kick * 3.0f);
-    int reach = 8 + severity * 12 + (int)(c.kick * 40.0f) + c.bar * 6;
+    int bands = 6 + severity * 3 + (int)(c.kick * 6.0f);
+    int reach = 16 + severity * 22 + (int)(c.kick * 70.0f) + c.bar * 10;
 
     for (int i = 0; i < bands; ++i)
     {
@@ -126,12 +126,28 @@ static const uint32_t* mangle(G& g, P& rng, const Clock& c,
         }
     }
 
-    // a couple of vertical tears for the louder movements
-    if (severity >= 3)
+    // smear: grab a band and repeat it down the screen a few times
+    for (int i = 0; i < 2 + severity / 2; ++i)
     {
-        for (int i = 0; i < 2 + severity; ++i)
+        int bh = 10 + rng.range(H / 8);
+        int y  = rng.range(H - bh * 4);
+        int rep = 2 + rng.range(3);
+        for (int r = 1; r <= rep; ++r)
+            for (int yy = 0; yy < bh; ++yy)
+            {
+                int dy = y + yy + r * bh;
+                if (dy >= H) break;
+                for (int x = 0; x < W; ++x)
+                    out[(size_t)dy * W + x] = out[(size_t)(y + yy) * W + x];
+            }
+    }
+
+    // vertical tears from movement 2 onward, not just the loud ones
+    if (severity >= 1)
+    {
+        for (int i = 0; i < 3 + severity; ++i)
         {
-            int bw = 8 + rng.range(W / 6);
+            int bw = 10 + rng.range(W / 4);
             int x  = rng.range(W - bw);
             int off = rng.range(reach) - reach / 2;
             for (int yy = 0; yy < H; ++yy)
@@ -160,8 +176,8 @@ static void moveDrift(G& g, P& rng, const Clock& c, const uint32_t* base)
     int W = g.width(), H = g.height();
     uint32_t* buf = scratch(g);
 
-    int slide = c.beat * 3 + (int)(c.beatPhase * 10.0f);
-    int rot   = c.bar * 2;                       // channels advance per bar
+    int slide = c.beat * 6 + (int)(c.beatPhase * 26.0f);
+    int rot   = c.bar * 3;                       // channels advance per bar
 
     for (int y = 0; y < H; ++y)
     {
@@ -179,7 +195,7 @@ static void moveDrift(G& g, P& rng, const Clock& c, const uint32_t* base)
             default: break;
             }
             // a slow diagonal wash on top
-            int add = (y >> 3) + c.bar * 6;
+            int add = (y >> 2) + (x >> 3) + c.bar * 14;
             r += add; gg += add / 2; b += add / 3;
 
             buf[(size_t)y * W + x] = rgbPack(r, gg, b);
@@ -189,18 +205,26 @@ static void moveDrift(G& g, P& rng, const Clock& c, const uint32_t* base)
 
     if (c.onBeat)
     {
-        int bw = 90 + rng.range(70), bh = 60 + rng.range(50);
-        int x = (c.beat * 37) % (W - bw);
-        int y = (c.beat * 53) % (H - bh);
-        g.blit(x, y, bw, bh, x + 6, y + 4, ROP_COPY);
+        for (int i = 0; i < 2; ++i)
+        {
+            int bw = 110 + rng.range(90), bh = 70 + rng.range(60);
+            int x = rng.range(W - bw);
+            int y = rng.range(H - bh);
+            g.blit(x, y, bw, bh, x + 18, y + 12, ROP_COPY);
+        }
     }
 }
 
 // ===========================================================================
 //  MOVEMENT 1 -- pulse
-//  The whole desktop cycles through the colour wheel at exactly one turn per
-//  beat, and the screen kicks (a few pixels of expansion) on the downbeat. This
-//  is the first one that is unmistakably "wrong" and it is still not a strobe.
+//  The whole desktop is pushed through a rotating HSL-style palette, one full
+//  turn per beat, plus a diagonal ramp so the hue is not uniform across the
+//  screen. Then the frame kicks -- expands out of centre -- on the kick drum.
+//
+//  Plain "rgb += n" was the obvious move here and it looked pastel: a light
+//  window is already near the top of every channel, so adding a constant tips
+//  it into grey-white. Remapping luminance onto a rotating hue keeps the darks
+//  dark and cycles the picture through saturated colour instead.
 // ===========================================================================
 template <class G, class P>
 static void movePulse(G& g, P&, const Clock& c, const uint32_t* base)
@@ -208,18 +232,33 @@ static void movePulse(G& g, P&, const Clock& c, const uint32_t* base)
     int W = g.width(), H = g.height();
     uint32_t* buf = scratch(g);
 
-    // one full hue rotation per beat: 360 in COLORREF is mostly the green
-    // channel, so this carries through red -> green -> blue continuously
-    uint32_t turn = (uint32_t)(360.0f * c.beatPhase) + (uint32_t)(c.bar * 120);
-    for (size_t i = 0; i < (size_t)W * H; ++i)
-        buf[i] = toCR(base[i]) + turn;
+    float turn = c.beatPhase + (float)c.bar * 0.25f;   // one rotation per beat
+
+    for (int y = 0; y < H; ++y)
+    {
+        for (int x = 0; x < W; ++x)
+        {
+            uint32_t s = base[(size_t)y * W + x];
+            // luminance, with the diagonal ramp folded in so the whole screen
+            // does not cycle as one flat colour
+            int lum = (cR(s) * 30 + cG(s) * 59 + cB(s) * 11) / 100;
+            float h = turn + (float)((x + y) & 511) / 511.0f * 0.5f;
+            float k = (float)lum / 255.0f;
+
+            // three phase-shifted cosines: cheap, and it stays saturated
+            float a = 6.2831853f * h;
+            int r = (int)((0.5f + 0.5f * cosf(a)) * 255.0f * k);
+            int gg = (int)((0.5f + 0.5f * cosf(a + 2.0944f)) * 255.0f * k);
+            int b = (int)((0.5f + 0.5f * cosf(a + 4.1888f)) * 255.0f * k);
+            buf[(size_t)y * W + x] = rgbPack(r, gg, b);
+        }
+    }
     g.dib(0, 0, W, H, buf, W, H);
 
-    // kick: on the beat the frame expands out of centre by a few pixels and
-    // settles back over the beat. this is the visual half of the kick drum.
+    // the kick: expand out of centre by up to a third of the screen height
     if (c.kick > 0.02f)
     {
-        int z = (int)(12.0f * c.kick);
+        int z = (int)(150.0f * c.kick);
         g.stretch(-z, -z, W + z * 2, H + z * 2, 0, 0, W, H, ROP_COPY);
     }
 }
@@ -245,7 +284,7 @@ static void moveMoire(G& g, P& rng, const Clock& c, Ball& ball, const uint32_t* 
 
     // the XOR steps once per beat rather than once per frame, so the structure
     // visibly ticks with the track
-    int step = 1 + c.beat * 2 + (int)(c.beatPhase * 2.0f);
+    int step = 2 + c.beat * 4 + (int)(c.beatPhase * 6.0f);
     for (int y = 0; y < H; ++y)
     {
         uint32_t rowBase = (uint32_t)(y * step);
@@ -263,8 +302,16 @@ static void moveMoire(G& g, P& rng, const Clock& c, Ball& ball, const uint32_t* 
         ball.x = (double)rng.range(W);
         ball.y = (double)rng.range(H);
     }
-    int r = 46 + (int)(26.0f * c.kick);
+    int r = 70 + (int)(44.0f * c.kick);
     g.disc((int)ball.x, (int)ball.y, r, ball.hue.next(23));
+    // three orbiters, because one ball is not a payload
+    for (int i = 0; i < 3; ++i)
+    {
+        float a = c.t * 0.004f + (float)i * 2.09f;
+        int ox = (int)(ball.x + cosf(a) * (r * 2.2f));
+        int oy = (int)(ball.y + sinf(a * 1.3f) * (r * 1.6f));
+        g.disc(ox, oy, 22 + (int)(16.0f * c.kick), ball.hue.next(31));
+    }
 }
 
 // ===========================================================================
@@ -285,8 +332,8 @@ static void moveBuzz(G& g, P& rng, const Clock& c, const uint32_t* base)
 
     for (size_t i = 0; i < (size_t)W * H; ++i) buf[i] = base[i];
 
-    int passes = 1 + (int)(c.kick * 2.0f);
-    int reach  = 4 + (int)(c.kick * 14.0f) + c.bar * 4;
+    int passes = 2 + (int)(c.kick * 4.0f);
+    int reach  = 8 + (int)(c.kick * 30.0f) + c.bar * 9;
 
     for (int p = 0; p < passes; ++p)
     {
@@ -341,7 +388,7 @@ static void moveFold(G& g, P&, const Clock& c, const uint32_t* base)
     // the fold direction steps round with the bar: the picture reorganises once
     // every two seconds, in time with the track
     int corner = c.bar & 3;
-    const int d = 24 + c.beat * 10;
+    const int d = 44 + c.beat * 22 + (int)(c.beatPhase * 60.0f);
     int sx = (corner == 0 || corner == 3) ? -d : W - d;
     int sy = (corner < 2) ? -d : H - d;
 
@@ -349,11 +396,12 @@ static void moveFold(G& g, P&, const Clock& c, const uint32_t* base)
     for (int y = 0; y < H; ++y)
     {
         int syy = ((y - sy) % H + H) % H;
-        int band = (y / 36) % 3;
-        if (band == 2) continue;                 // skip a third: leave the mangle
+        int band = (y / 26) % 4;
+        if (band == 3) continue;                 // leave a quarter: keep the mangle
         for (int x = 0; x < W; ++x)
         {
-            int sxx = ((x - sx) % W + W) % W;
+            int wob = (int)(sinf((float)y * 0.05f + (float)c.beat) * (10.0f + c.bar * 6.0f));
+            int sxx = ((x - sx + wob) % W + W) % W;
             buf[(size_t)y * W + x] = fromCR(buf[(size_t)syy * W + sxx]);
         }
     }
@@ -374,21 +422,21 @@ static void moveInterference(G& g, P&, const Clock& c, const uint32_t* base)
 
     static const uint32_t primes[5] = { 65537u, 65539u, 65543u, 65551u, 65557u };
     uint32_t mod = primes[c.bar % 5] + (uint32_t)(primes[(c.bar + 2) % 5] >> 4);
-    uint32_t step = (uint32_t)(1 + c.beat * 3);
+    uint32_t step = (uint32_t)(2 + c.beat * 7 + (int)(c.beatPhase * 6.0f));
 
     for (size_t i = 0; i < (size_t)W * H; ++i)
     {
         uint32_t v = (uint32_t)((uint64_t)step * (uint64_t)(i >> 1)) % mod;
         // keep the desktop underneath, add the interference on top: readable
         // structure AND the rainbow interference the modulus gives
-        buf[i] = toCR(base[i]) + v * 3u;
+        buf[i] = toCR(base[i]) + v * 9u;
     }
     g.dib(0, 0, W, H, buf, W, H);
 
     // a bar-long horizontal tear sweeps down the screen, one band per beat
     int bandH = H / BEATS_PER_BAR;
     int y = c.beatInBar * bandH;
-    g.stretch(0, y, W, bandH, 20 + c.bar * 6, y, W, bandH, ROP_COPY);
+    g.stretch(0, y, W, bandH, 40 + c.bar * 22, y, W, bandH, ROP_COPY);
 }
 
 // ===========================================================================
@@ -404,9 +452,9 @@ static void moveStatic(G& g, P& rng, const Clock& c, const uint32_t* base)
     int W = g.width(), H = g.height();
     uint32_t* buf = scratch(g);
 
-    bool noiseBeat = ((c.beat & 1) == 0) && (c.beatPhase < 0.42f);
+    bool noiseBeat = (c.beatPhase < 0.55f);
 
-    if (noiseBeat && c.movePhase < 0.78f)
+    if (noiseBeat && c.movePhase < 0.86f)
     {
         // the burst: full-frame noise, brightest on the downbeat
         for (size_t i = 0; i < (size_t)W * H; ++i)
@@ -421,7 +469,7 @@ static void moveStatic(G& g, P& rng, const Clock& c, const uint32_t* base)
     for (size_t i = 0; i < (size_t)W * H; ++i)
         buf[i] = (toCR(base[i]) * 2u + (uint32_t)(c.beat * 120)) % mod;
 
-    int roll = 12 + c.beat * 6;
+    int roll = 26 + c.beat * 18;
     for (int y = 0; y < H; ++y)
     {
         int sy = (y + roll) % H;
@@ -453,10 +501,7 @@ static void moveStatic(G& g, P& rng, const Clock& c, const uint32_t* base)
 template <class G, class P>
 static void leadIn(G& g, P& rng, const Clock& c)
 {
-    int cx, cy;
-    g.cursor(cx, cy);
-    g.icon(cx - 16, cy - 16, 32);
-
+    // (the cursor icon is drawn by runShow, after whatever the move painted)
     if (c.onBeat && (c.beat % 2) == 0)
     {
         int W = g.width(), H = g.height();

@@ -86,5 +86,14 @@ static void runShow(G& g, P& gx, ShowState& st, double sec, Sink& sink)
     case  5: moveInterference(g, st.rng, c, work);    break;
     default: moveStatic(g, st.rng, c, work);          break;
     }
+
+    // the one thing that runs from the first frame to the last, exactly like
+    // the cur() thread in the source this is modelled on: an error icon pinned
+    // to the pointer, redrawn every frame so nothing can paint over it
+    {
+        int cx, cy;
+        g.cursor(cx, cy);
+        g.icon(cx - 16, cy - 16, 32);
+    }
     (void)gx;
 }

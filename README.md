@@ -30,7 +30,7 @@ picture by a shared integer sample clock.
                       bar  = 16000 samples (2.0 s)
                       move = 64000 samples (8.0 s)
 
-lead-in   4 s    icon follows the pointer, a few tiles on the beat
+lead-in   4 s    a few tiles on the beat (the icon is already running)
 move 1  8-16 s   drift          desktop slides, channels rotate per bar
 move 2 16-24 s   pulse          hue cycles one turn per beat, frame kicks on the beat
 move 3 24-32 s   moire          xor structure stepping per beat, ball teleports
@@ -50,6 +50,10 @@ There is one clock: an integer sample counter at 8 kHz (`src/clock.h`).
   its cut is on the same sample
 - the kick envelope (`Clock::kick`) is read by the picture *and* used to
   synthesise the kick drum, so the frame pulses on the drum and not near it
+
+An error icon is pinned to the pointer and redrawn **after** whatever the
+movement painted, every frame, from the first frame to the last -- it is the one
+constant, exactly like the `cur()` thread in the original.
 
 Every visible change is gated to the grid: slides and tiles step per beat,
 colour rotation steps per bar, the fold changes corner per bar, the interference
