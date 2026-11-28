@@ -69,8 +69,16 @@ def stage1_fields(img):
     at = img.find(STAGE1_MSG, STAGE1_SECTOR * DVD, 22 * DVD)
     if at < 0:
         raise SystemExit("the stage 1 loader's message is not in sector 21")
-    lo = at + len(STAGE1_MSG) + 1                     # past the terminating zero
+    # the message ends with CR/LF before its terminating zero, so find the zero
+    # rather than count characters
+    nul = img.find(b"\0", at)
+    lo = nul + 1
     blk_lo, blk_hi, cnt, shift = struct.unpack_from("<4H", img, lo)
+    # sanity: the loader is in sector 21, so the filesystem is near it and the
+    # high half of the block number is zero
+    if blk_hi != 0 or cnt == 0 or cnt > 64 or shift > 3:
+        raise SystemExit(f"stage 1 fields look wrong at {lo}: "
+                         f"{blk_lo} {blk_hi} {cnt} {shift}")
     return dict(at=lo, blk_lo=blk_lo, blk_hi=blk_hi, cnt=cnt, shift=shift)
 
 
