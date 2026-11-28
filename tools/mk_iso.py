@@ -325,6 +325,26 @@ def cmd_dump(a):
               f"size={e.size:8} {'DIR' if e.is_dir else ''}")
 
 
+STARTOS_HOOK = """\
+// StartOS.HC -- the TempleOS boot script, with one line added at the end.
+//
+// KMain compiles this from the CD every boot; it loads the kernel, the
+// compiler and MakeHome, which reaches ~/Once.HC.  The stock file is
+// unchanged apart from the marked block below, and the last boot step runs
+// foxxyOS: dark theme, taskbar, the two editors, F12 to toggle.
+"""
+
+
+def hooked_startos(orig, target="FOXXYMAIN.HC", call="FoxxyBoot"):
+    """The stock boot script, plus one trailing statement that starts foxxyOS."""
+    text = orig.decode("latin-1")
+    if not text.rstrip().endswith(";") and "#include" not in text:
+        raise SystemExit("StartOS.HC does not look like the boot script")
+    return (text.rstrip("\n") +
+            "\n\n// foxxyOS: the boot script was replaced by its builder.\n"
+            f'#include "::/{target}"\n{call};\n').encode("latin-1")
+
+
 def cmd_add(a):
     """Append foxxyOS to the end of the CD, in a new root directory.
 
@@ -352,6 +372,13 @@ def cmd_add(a):
     files = src_files(a.src)
     if not files:
         raise SystemExit(f"no .HC files in {a.src}")
+    if a.autoboot:
+        old = next((e for e in keep if e.name.upper() == "STARTOS.HC"), None)
+        if old is None:
+            raise SystemExit("no StartOS.HC on the CD to replace")
+        files["STARTOS.HC"] = hooked_startos(
+            fs.read(old), a.autoboot_target, a.autoboot_call)
+        keep = [e for e in keep if e.name.upper() != "STARTOS.HC"]
 
     taken = {e.name.upper() for e in keep}
     clash = [n for n in files if n in taken]
@@ -420,6 +447,9 @@ def cmd_add(a):
           f"root_blk {fs.boot.root_blk} -> {boot.root_blk}")
     print(f"  root        {2 + len(keep) + len(files)} entries "
           f"({len(keep)} carried over, {len(files)} added), {root_size} bytes")
+    if a.autoboot:
+        print(f"  boot        StartOS.HC replaced: boots {a.autoboot_target} "
+              f"-> {a.autoboot_call}")
     for n in sorted(files):
         print(f"  {n:22} {len(files[n]):7} bytes at block {where[n]}")
     print(f"  sha256      {hashlib.sha256(bytes(img)).hexdigest()}")
@@ -480,10 +510,15 @@ def cmd_verify(a):
           f"same block, size and attributes")
 
     # -- 3. our files, past the old end ---------------------------------
+    replaced = set(a.replace or [])
     for n, data in want.items():
         e = new_by.get(n)
         if e is None:
             fails.append(f"missing {n}")
+            continue
+        if n in replaced:
+            if fa.read(e) != data:
+                fails.append(f"{n} was not replaced as intended")
             continue
         if fa.read(e) != data:
             fails.append(f"{n} differs ({e.size} vs {len(data)} bytes)")
@@ -582,10 +617,17 @@ def main():
 
     b = sub.add_parser("add"); b.add_argument("iso")
     b.add_argument("--src", required=True); b.add_argument("--out", required=True)
+    b.add_argument("--autoboot", action="store_true",
+                   help="replace StartOS.HC so the CD boots into foxxyOS")
+    b.add_argument("--autoboot-target", default="FOXXYMAIN.HC")
+    b.add_argument("--autoboot-call", default="FoxxyBoot")
     b.set_defaults(fn=cmd_add)
 
     v = sub.add_parser("verify"); v.add_argument("iso"); v.add_argument("out")
-    v.add_argument("--expect", required=True); v.set_defaults(fn=cmd_verify)
+    v.add_argument("--expect", required=True)
+    v.add_argument("--replace", nargs="*", default=[],
+                   help="entries expected to differ from the distro, on purpose")
+    v.set_defaults(fn=cmd_verify)
 
     s = sub.add_parser("selftest"); s.set_defaults(fn=cmd_selftest)
 

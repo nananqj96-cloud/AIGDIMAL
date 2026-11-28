@@ -36,23 +36,21 @@ jobs:
       - name: build
         run: |
           python3 tools/mk_iso.py add cd/TOS_Distro.ISO \
-            --src foxxy/hc --out foxxyOS.iso | tee /tmp/add.txt
+            --src foxxy/hc --out foxxyOS.iso --autoboot | tee /tmp/add.txt
           echo "---"
           python3 tools/mk_iso.py verify cd/TOS_Distro.ISO foxxyOS.iso \
-            --expect foxxy/hc | tee /tmp/verify.txt
+            --expect foxxy/hc --replace STARTOS.HC | tee /tmp/verify.txt
           {
             echo "# foxxyOS.ISO"
             echo
             echo "The TempleOS distro CD (public domain, by Terry A. Davis) with"
-            echo "foxxyOS on it: seven HolyC files in the root directory, which is"
-            echo "where TempleOS loads from.  Boot it in a VM and run:"
+            echo "foxxyOS on it: seven HolyC files in the root directory, and"
+            echo "\`StartOS.HC\` -- the boot script -- replaced by a copy that runs"
+            echo "\`FoxxyBoot\` as its last statement.  It boots straight into the dark"
+            echo "desktop; there is nothing to type."
             echo
-            echo '```'
-            echo '#include "::/FOXXYMAIN.HC"'
-            echo 'FoxxyBoot;'
-            echo '```'
-            echo
-            echo "F12 switches between the dark desktop and the stock one."
+            echo "F12 switches between the dark desktop and the stock one, and"
+            echo "\`TempleDesk\` puts the original desktop back."
             echo
             echo "Built from \`${{ github.sha }}\` by \`tools/mk_iso.py\`, which"
             echo "also writes the check below.  The distro CD stores its files in"
@@ -99,7 +97,7 @@ jobs:
           }
           # TempleOS is slow under emulation: give it two minutes, film twice
           shot cd/TOS_Distro.ISO 120 /tmp/distro.ppm /tmp/distro.log
-          shot foxxyOS.iso     120 /tmp/foxxy.ppm  /tmp/foxxy.log
+          shot foxxyOS.iso     180 /tmp/foxxy.ppm  /tmp/foxxy.log
           ls -l /tmp/*.ppm* 2>/dev/null
           ls -l /tmp/*.ppm /tmp/*.log 2>/dev/null
           python3 - <<'PY2'
