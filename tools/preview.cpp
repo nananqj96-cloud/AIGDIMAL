@@ -1,15 +1,19 @@
-// preview.cpp -- offline renderer for the KIC 8462852 shaders.
-// Not part of the exe; it exists so the visuals can be checked (and shown)
-// without a Windows box. It includes the exact same shaders.h as the payload.
+// preview.cpp -- watch the payload without Windows.
+//
+// Draws a plausible desktop into a CPU framebuffer, then runs the exact same
+// schedule + effects the exe runs (runShow, effects.h, schedule.h) against it.
+// Every PNG here is a real frame of the show, produced by the same functions
+// that will be calling BitBlt on somebody's monitor.
 //
 // usage: preview <outdir> [W] [H]
 
-#include "../src/shaders.h"
+#include "../src/payload_run.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 // ---------------------------------------------------------------- png writer
 static unsigned long crcTable[256];
@@ -41,7 +45,6 @@ static void chunk(std::vector<unsigned char>& out, const char* type,
     out.insert(out.end(), td.begin(), td.end());
     be32(out, crc(td.data(), td.size()) ^ 0xFFFFFFFFUL);
 }
-
 static void writePng(const std::string& path, int w, int h,
                      const std::vector<unsigned char>& rgb)
 {
@@ -53,7 +56,6 @@ static void writePng(const std::string& path, int w, int h,
         raw.insert(raw.end(), rgb.begin() + (size_t)y * w * 3,
                    rgb.begin() + (size_t)(y + 1) * w * 3);
     }
-    // deflate "stored" blocks -- no zlib dependency required
     std::vector<unsigned char> z;
     z.push_back(0x78); z.push_back(0x01);
     size_t pos = 0;
@@ -84,135 +86,133 @@ static void writePng(const std::string& path, int w, int h,
     fclose(f);
 }
 
-// -------------------------------------------------------------- frame render
-static void grab(std::vector<unsigned char>& rgb)
+// ------------------------------------------------------------- fake desktop
+static void rect(MemGfx& g, int x, int y, int w, int h, uint32_t c)
 {
-    rgb.resize((size_t)g_W * g_H * 3);
-    for (int i = 0; i < g_W * g_H; ++i)
-    {
-        uint32_t c = g_prev[i];
-        rgb[i * 3 + 0] = (unsigned char)((c >> 16) & 0xFF);
-        rgb[i * 3 + 1] = (unsigned char)((c >> 8) & 0xFF);
-        rgb[i * 3 + 2] = (unsigned char)(c & 0xFF);
-    }
+    for (int yy = y; yy < y + h; ++yy)
+        for (int xx = x; xx < x + w; ++xx) g.put(xx, yy, c);
 }
 
-// ------------------------------------------------- overlay approximation
-// The exe draws the bouncing ball and the error-icon swarm with real GDI
-// (Ellipse / DrawIconEx). Here we fake the same geometry so the composition
-// can be judged offline. The text spam is not simulated.
-static void blendPixel(int x, int y, uint32_t c, float a)
+static void fakeDesktop(MemGfx& g)
 {
-    if (x < 0 || y < 0 || x >= g_W || y >= g_H) return;
-    uint32_t& d = g_prev[(size_t)y * g_W + x];
-    int r = (int)((d >> 16 & 0xFF) * (1 - a) + (c >> 16 & 0xFF) * a);
-    int g = (int)((d >> 8 & 0xFF) * (1 - a) + (c >> 8 & 0xFF) * a);
-    int b = (int)((d & 0xFF) * (1 - a) + (c & 0xFF) * a);
-    d = 0xFF000000u | (r << 16) | (g << 8) | b;
-}
-
-static void disc(float cx, float cy, float r, uint32_t c, float a)
-{
-    int x0 = (int)(cx - r), x1 = (int)(cx + r);
-    int y0 = (int)(cy - r), y1 = (int)(cy + r);
-    for (int y = y0; y <= y1; ++y)
-        for (int x = x0; x <= x1; ++x)
+    int W = g.width(), H = g.height();
+    // wallpaper: vertical gradient + a big glowing disc, like every desktop
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x)
         {
-            float dx = x - cx, dy = y - cy;
-            if (dx * dx + dy * dy <= r * r) blendPixel(x, y, c, a);
+            float u = (float)x / W, v = (float)y / H;
+            float d = sqrtf((u - 0.62f) * (u - 0.62f) + (v - 0.35f) * (v - 0.35f));
+            float glow = std::max(0.0f, 1.0f - d * 2.2f);
+            g.put(x, y, rgbPack((int)(18 + 90 * glow), (int)(24 + 70 * glow), (int)(48 + 120 * glow)));
         }
+
+    // desktop icons, top left
+    for (int i = 0; i < 7; ++i)
+    {
+        int y = 20 + i * (H / 9);
+        rect(g, 24, y, 34, 30, rgbPack(210, 210, 220));
+        rect(g, 24, y + 32, 60, 6, rgbPack(160, 170, 190));
+    }
+    // taskbar
+    rect(g, 0, H - 36, W, 36, rgbPack(16, 18, 24));
+    // a window with a title bar and text lines
+    int wx = W / 4, wy = H / 5, ww = W / 2, wh = H / 2;
+    rect(g, wx, wy, ww, wh, rgbPack(246, 246, 248));
+    rect(g, wx, wy, ww, 26, rgbPack(62, 72, 92));
+    for (int i = 0; i < 6; ++i)
+        rect(g, wx + 18, wy + 48 + i * 22, ww - 60 - (i % 3) * 90, 8, rgbPack(120, 126, 138));
+    // a second window
+    int ax = W * 3 / 5, ay = H / 2 + 20, aw = W / 3, ah = H / 4;
+    rect(g, ax, ay, aw, ah, rgbPack(250, 250, 252));
+    rect(g, ax, ay, aw, 22, rgbPack(92, 62, 72));
+    for (int i = 0; i < 4; ++i)
+        rect(g, ax + 14, ay + 40 + i * 20, aw - 40, 7, rgbPack(130, 130, 140));
 }
 
-static void fakeBall(double T)
+// ------------------------------------------------------------------- driver
+struct Recorder
 {
-    const int N = 46;
-    for (int i = N - 1; i >= 0; --i)
+    int count[FX_COUNT + 1] = {0};
+    void operator()(int id, int lvl, double sec)
     {
-        double Ti = T - i * 0.016;
-        float f = 1.0f - (float)i / N;
-        float bx = (float)(g_W * 0.5 + sin(Ti * 1.9) * g_W * 0.36);
-        float by = (float)(g_H * 0.5 + cos(Ti * 2.7) * g_H * 0.34);
-        float r  = (4 + 26 * f) * (float)g_W / 1280.0f * 1.6f;
-        disc(bx, by, r, 0xFF000000u | ((uint32_t)(255 * f) << 16)
-             | ((uint32_t)(90 * f + 60) << 8) | (uint32_t)(255 - 200 * f), 0.9f);
+        if (id >= 0 && id <= FX_COUNT) count[id]++;
+        (void)lvl; (void)sec;
     }
-}
-
-static void fakeSwarm(double T)
-{
-    const int N = 34;
-    float cx = g_W * 0.5f, cy = g_H * 0.5f;
-    for (int i = 0; i < N; ++i)
-    {
-        float a = (float)i * 0.44f + (float)T * 1.7f;
-        float r = 120.0f + 90.0f * sinf((float)T * 1.3f + i * 0.7f)
-                + 260.0f * (0.5f + 0.5f * sinf((float)T * 0.6f + i));
-        float x = cx + cosf(a) * r * 1.5f * (float)g_W / 1280.0f;
-        float y = cy + sinf(a) * r * 0.7f * (float)g_W / 1280.0f;
-        float sz = (40 + 26 * (0.5f + 0.5f * sinf((float)T * 3.0f + i)))
-                 * (float)g_W / 1280.0f * 1.4f;
-        disc(x, y, sz * 0.5f, 0xFFE02020u, 0.95f);           // red logo
-        for (int k = 0; k < 2; ++k)                          // white X
-            for (int s = 0; s < (int)sz; ++s)
-            {
-                float u = -sz * 0.35f + s;
-                blendPixel((int)(x + u), (int)(y + u), 0xFFFFFFFFu, 0.8f);
-                blendPixel((int)(x + u), (int)(y - u), 0xFFFFFFFFu, 0.8f);
-            }
-    }
-}
-
-static void renderAt(int sh, double t, int warmup)
-{
-    for (int f = 0; f < warmup; ++f)
-    {
-        float T = (float)(t + f * 0.016);
-        int s = beatSample((uint32_t)(T * SAMPLE_RATE), styleFor(t));
-        float beat = clampf((float)(s + 128) / 255.0f, 0.0f, 1.0f);
-        renderShaders(sh, T, beat);
-        std::swap(g_fb, g_prev);
-        if (sh == 3) fakeBall(t + f * 0.016);
-        if (sh == 6) fakeSwarm(t + f * 0.016);
-    }
-}
+};
 
 int main(int argc, char** argv)
 {
     std::string outdir = argc > 1 ? argv[1] : "/tmp/frames";
+    int W = argc > 2 ? atoi(argv[2]) : 640;
+    int H = argc > 3 ? atoi(argv[3]) : 380;
+
     makeCrc();
 
-    g_W = argc > 2 ? atoi(argv[2]) : 640;
-    g_H = argc > 3 ? atoi(argv[3]) : 360;
-    g_fb.assign((size_t)g_W * g_H, 0xFF000000u);
-    g_prev.assign((size_t)g_W * g_H, 0xFF081018u);
+    MemGfx g;
+    g.init(W, H);
+    fakeDesktop(g);
 
-    // 12 beats of the show, at the moment each is really on screen
-    const double times[12] = { 1.0, 3.0, 7.0, 12.0, 18.0, 23.0,
-                               30.0, 37.0, 43.0, 50.0, 56.0, 60.0 };
-    const int    which[12] = { 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9 };
+    ShowState<MemGfx, MemGfx> st;
+    Recorder rec;
 
-    const int cols = 4, rows = 3, gap = 6;
-    int MW = cols * g_W + (cols + 1) * gap;
-    int MH = rows * g_H + (rows + 1) * gap;
-    std::vector<unsigned char> sheet((size_t)MW * MH * 3, 0x18);
+    const int   frameMs = 50;              // 20 fps of simulated time
+    const double total  = 57.0;            // show length
+    const double snaps[] = { 1.5, 5.0, 9.0, 14.0, 19.0, 24.0, 29.0,
+                             34.0, 39.0, 44.0, 49.0, 54.0 };
+    const int nSnaps = (int)(sizeof(snaps) / sizeof(snaps[0]));
 
-    std::vector<unsigned char> rgb;
-    for (int i = 0; i < 12; ++i)
+    int cols = 4, rows = 3, gap = 6;
+    int MW = cols * W + (cols + 1) * gap;
+    int MH = rows * H + (rows + 1) * gap;
+    std::vector<unsigned char> sheet((size_t)MW * MH * 3, 0x14);
+
+    int nextSnap = 0;
+    double t = 0.0;
+    while (t < total && nextSnap < nSnaps)
     {
-        char name[512];
-        snprintf(name, sizeof(name), "%s/frame_%02d.png", outdir.c_str(), i);
-        renderAt(which[i], times[i], 100);
-        grab(rgb);
-        writePng(name, g_W, g_H, rgb);
-        printf("wrote %s  (shader %d, t=%.1fs)\n", name, which[i], times[i]);
+        runShow(g, g, st, t, frameMs / 1000.0, rec);
+        t += frameMs / 1000.0;
 
-        int ox = gap + (i % cols) * (g_W + gap);
-        int oy = gap + (i / cols) * (g_H + gap);
-        for (int y = 0; y < g_H; ++y)
-            memcpy(&sheet[((size_t)(oy + y) * MW + ox) * 3],
-                   &rgb[(size_t)y * g_W * 3], (size_t)g_W * 3);
+        if (nextSnap < nSnaps && t >= snaps[nextSnap])
+        {
+            std::vector<unsigned char> rgb((size_t)W * H * 3);
+            for (int i = 0; i < W * H; ++i)
+            {
+                uint32_t c = g.px[i];
+                rgb[i * 3 + 0] = (unsigned char)cR(c);
+                rgb[i * 3 + 1] = (unsigned char)cG(c);
+                rgb[i * 3 + 2] = (unsigned char)cB(c);
+            }
+            char name[512];
+            snprintf(name, sizeof(name), "%s/show_%02d_t%02d.png",
+                     outdir.c_str(), nextSnap, (int)snaps[nextSnap]);
+            writePng(name, W, H, rgb);
+            printf("wrote %s\n", name);
+
+            int ox = gap + (nextSnap % cols) * (W + gap);
+            int oy = gap + (nextSnap / cols) * (H + gap);
+            for (int y = 0; y < H; ++y)
+                memcpy(&sheet[((size_t)(oy + y) * MW + ox) * 3],
+                       &rgb[(size_t)y * W * 3], (size_t)W * 3);
+
+            ++nextSnap;
+            // keep painting over the debris, like the real thing does
+        }
     }
+
     writePng(outdir + "/contact_sheet.png", MW, MH, sheet);
     printf("wrote %s/contact_sheet.png\n", outdir.c_str());
+
+    static const char* names[FX_COUNT] = {
+        "puzzle", "iconcursor", "text", "bars",
+        "patrect", "patinvert", "ellipse",
+        "shear", "melt", "bands", "zoom", "pip",
+        "rgb", "scan", "wave", "boil", "eye",
+        "blink", "iconrain", "tunnel"
+    };
+    printf("\neffects fired in %.0fs:\n", total);
+    for (int i = 0; i < FX_COUNT; ++i)
+        printf("  %-11s %3d\n", names[i], rec.count[i]);
+    printf("  total       %3d\n", st.fired);
     return 0;
 }
