@@ -49,10 +49,8 @@
 // ---------------------------------------------------------------------------
 // SHOW_LENGTH comes from schedule.h (50 s of stages + 4.5 s lead-in)
 static const double WATCHDOG    = 90.0;   // hard stop if anything goes wrong
-static const float  MASTER_GAIN = 0.36f;  // keep it polite for headphones
 
 static volatile LONG g_running   = 1;
-static volatile LONG g_audioGain = 0;     // 0..1000
 static HWAVEOUT      g_wo        = nullptr;
 
 // ---------------------------------------------------------------------------
@@ -66,29 +64,16 @@ static WAVEHDR g_hdr[AUD_BUFS];
 static uint8_t g_pcm[AUD_BUFS][AUD_SAMPLES];
 static uint32_t g_audT = 0;
 
-static void audioFill(uint8_t* out, int n, int style, float gain)
+static void audioFill(uint8_t* out, int n)
 {
     for (int i = 0; i < n; ++i)
     {
-        int s = beatSample(g_audT, style);
-        out[i] = (uint8_t)(128 + (int)(s * gain));
+        // signed 8-bit centred on 128; trackSample owns the whole arrangement,
+        // including which movement (and therefore which melody and kit) a
+        // sample belongs to
+        out[i] = (uint8_t)(128 + trackSample(g_audT));
         ++g_audT;
     }
-}
-
-static void audioGainEnvelope(double sec, float& gain, int& style)
-{
-    // one formula per stage, exactly like the original's sound1..sound10
-    int stage = stageAt(sec);
-    style = stage < 0 ? 0 : stage;
-
-    float g = MASTER_GAIN;
-    if (sec < 2.0)                 g *= (float)(sec / 2.0);           // fade in
-    if (sec > SHOW_LENGTH - 3.5)   g *= (float)((SHOW_LENGTH - sec) / 3.5);
-    if (g < 0.0f) g = 0.0f;
-
-    // the loud levels are loud, but not jump-scare loud
-    gain = g;
 }
 
 static DWORD WINAPI audioThread(LPVOID)
@@ -112,14 +97,10 @@ static DWORD WINAPI audioThread(LPVOID)
         return 0;                        // no sound card, the show goes on
     }
 
-    float gain = 0.0f;
-    int   style = 0;
-    audioGainEnvelope(0.0, gain, style);
-
     for (int i = 0; i < AUD_BUFS; ++i)
     {
         ZeroMemory(&g_hdr[i], sizeof(WAVEHDR));
-        audioFill(g_pcm[i], AUD_SAMPLES, style, gain);
+        audioFill(g_pcm[i], AUD_SAMPLES);
         g_hdr[i].lpData         = (LPSTR)g_pcm[i];
         g_hdr[i].dwBufferLength = AUD_SAMPLES;
         waveOutPrepareHeader(g_wo, &g_hdr[i], sizeof(WAVEHDR));
@@ -127,18 +108,11 @@ static DWORD WINAPI audioThread(LPVOID)
     }
 
     int idx = 0;
-    while (g_running && g_audT < (uint32_t)((SHOW_LENGTH - 1.0) * BEAT_RATE))
+    while (g_running && g_audT < SHOW_SAMPLES)
     {
         WaitForSingleObject(g_audEvent, 200);
         if (!g_running) break;
-
-        // the beat follows the picture: recompute the stage from the sample
-        // counter, not from a value captured at thread start
-        double sec = (double)g_audT / (double)BEAT_RATE;
-        int st2 = stageAt(sec);
-        if (st2 < 0) st2 = 0;
-        float g2 = (float)g_audioGain / 1000.0f;
-        audioFill(g_pcm[idx], AUD_SAMPLES, st2, g2);
+        audioFill(g_pcm[idx], AUD_SAMPLES);
 
         g_hdr[idx].dwFlags &= ~WHDR_DONE;
         waveOutWrite(g_wo, &g_hdr[idx], sizeof(WAVEHDR));
@@ -209,20 +183,13 @@ static void payload()
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
         double sec = (double)(now.QuadPart - t0.QuadPart) / (double)freq.QuadPart;
-        double dt  = (double)(now.QuadPart - prev.QuadPart) / (double)freq.QuadPart;
         prev = now;
-        if (dt < 0.0)   dt = 0.0;
-        if (dt > 0.25)  dt = 0.25;
 
         if (sec >= SHOW_LENGTH || sec >= WATCHDOG) break;
 
-        // audio envelope for this frame
-        float gain = 0.0f;
-        int   style = 0;
-        audioGainEnvelope(sec, gain, style);
-        g_audioGain = (LONG)(gain * 1000.0f);
-
-        runShow(g, g, st, sec, dt, sink);
+        // one clock for both halves of the show: runShow derives the movement,
+        // the beat and the kick from this same elapsed time
+        runShow(g, g, st, sec, sink);
 
         // salinewin renames every window on the desktop, continuously. Do it
         // once every couple of seconds instead of in a spin loop, and put the
@@ -331,31 +298,33 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
     const wchar_t* msg1 =
         L"you just double clicked a GDI-ware. bold move. i respect it.\n"
         L"\n"
-        L"this one does not open a window. it draws straight onto your desktop,\n"
-        L"and it never stops drawing: ten stages, four and a half seconds each,\n"
-        L"one continuous effect per stage, getting worse the whole way.\n"
-        L"then it puts the desktop back and closes itself.\n"
+        L"no window. it draws on your desktop, and it does not stop drawing.\n"
+        L"seven movements, eight seconds each, one minute total. the music is\n"
+        L"120 bpm and every change in the picture lands on a bar line, so the\n"
+        L"screen tears exactly when the track changes. then it puts the desktop\n"
+        L"back and closes itself.\n"
         L"\n"
-        L"how it goes:\n"
-        L"  first  something quietly slides out of alignment\n"
-        L"  then   the whole screen starts cycling hue\n"
-        L"  then   xor patterns and a bouncing ball that smears\n"
-        L"  then   the screen starts buzzing against itself\n"
-        L"  then   it melts, folds, and turns into rainbow interference\n"
-        L"  then   full screen colour inversion and pure white noise\n"
+        L"the movements:\n"
+        L"  1  drift          desktop slides, colour rotates. still readable\n"
+        L"  2  pulse          whole screen cycles hue, kicks on every beat\n"
+        L"  3  moire          xor structure, a ball that jumps on the beat\n"
+        L"  4  buzz           the screen fights itself, worst on the downbeat\n"
+        L"  5  fold           doubled and wrapped round the edges\n"
+        L"  6  interference   index patterns, a new one every bar\n"
+        L"  7  static         noise on the beat, then it burns out\n"
         L"\n"
-        L"good news: it does not touch your files, your registry, your boot\n"
-        L"sector or your MBR. it writes nothing. it closes itself after 50\n"
-        L"seconds and repaints the desktop, including your window titles.\n"
+        L"good news: no files, no registry, no boot sector, no MBR. it writes\n"
+        L"nothing and it closes itself after 60 seconds, repainting the desktop\n"
+        L"and restoring your window titles.\n"
         L"\n"
         L"IF YOU HAVE EPILEPSY OR PHOTOSENSITIVITY, DO NOT RUN THIS.\n"
-        L"not being cute about it. the last two stages are a strobe. flashing\n"
+        L"not being cute about it. movement 7 strobes on the beat. flashing\n"
         L"lights can trigger a seizure, and in the genuinely bad cases that is\n"
         L"how people end up blind. nobody should lose their eyesight over a one\n"
         L"minute youtube bit.\n"
         L"\n"
         L"if you are staying: lights on, sit a bit further back, brightness\n"
-        L"down, hand near the volume knob. it also makes music.\n"
+        L"down, hand near the volume knob.\n"
         L"\n"
         L"send it?";
 
@@ -365,19 +334,17 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
         L"out and it closes in about four seconds.\n"
         L"\n"
         L"the recap:\n"
-        L"  - it paints on your desktop, continuously, for 50 seconds. that is\n"
-        L"    the joke, and it is why this box exists: if flashing hurts you,\n"
-        L"    press NO now.\n"
+        L"  - it paints on your desktop, continuously, for a minute. that is the\n"
+        L"    joke, and it is why this box exists: if flashing hurts you, NO.\n"
         L"  - epileptic? photosensitive? NO. that is the whole point.\n"
-        L"  - no files, no registry, no MBR. it exits on its own and repaints\n"
-        L"    the desktop and restores your window titles on the way out.\n"
-        L"  - last two stages: full-screen inversion, then white noise. that is\n"
-        L"    the part that matters for photosensitivity.\n"
+        L"  - movement 7 is a beat-locked strobe. that is the part that matters.\n"
+        L"  - no files, no registry, no MBR. it exits on its own, repaints the\n"
+        L"    desktop and puts your window titles back.\n"
         L"  - if you hate it: ctrl+shift+esc, end KIC8462852.exe. the desktop\n"
         L"    comes back as soon as anything repaints it. nothing to clean up.\n"
         L"\n"
-        L"no exit key, no patching, no reboot. fifty seconds of bytebeat and\n"
-        L"graffiti, then it stops.\n"
+        L"no exit key, no patching, no reboot. a minute of bytebeat and graffiti,\n"
+        L"then it stops.\n"
         L"\n"
         L"this was made by ai for a video.";
 

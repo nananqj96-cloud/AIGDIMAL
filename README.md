@@ -21,43 +21,62 @@ reboot and nothing left behind.
 
 ## What it does
 
-No window. No overlay. No fullscreen video. `GetDC(NULL)`, then draw on the
-desktop you are actually sitting on — and keep drawing. The structure is
-salinewin's, not a random event spammer:
+No window, no overlay: `GetDC(NULL)` and paint the desktop you are sitting on.
+Seven movements of eight seconds each, and the soundtrack is locked to the
+picture by a shared integer sample clock.
 
 ```
-Sleep(4500)
-thread(cur)                          error icon on the pointer, all the way through
-stage 1  4.5- 9.0  shader1  rgb += x+y           continuous
-stage 2  9.0-13.5  shader2  rgb += 360           continuous
-stage 3 13.5-18.0  shader3  rgb += x^y + balls   continuous
-stage 4 18.0-22.5  sh       SRCINVERT jitter     continuous
-stage 5 22.5-27.0  sines1   sine warp + bezier   continuous
-stage 6 27.0-31.5  shader4  rgb*2 + wrap blits   continuous
-stage 7 31.5-36.0  shader5  rgb += (t*i)%mod     continuous
-stage 8 36.0-40.5  shader6  rgb = (t*i)%Hue      continuous
-stage 9 40.5-45.0  profect  wrap + PATINVERT     continuous
-stage 10 45.0-50.0 shader7  rgb = rand()         continuous
+120 BPM, 4/4          beat = 4000 samples (0.5 s)
+                      bar  = 16000 samples (2.0 s)
+                      move = 64000 samples (8.0 s)
+
+lead-in   4 s    icon follows the pointer, a few tiles on the beat
+move 1  8-16 s   drift          desktop slides, channels rotate per bar
+move 2 16-24 s   pulse          hue cycles one turn per beat, frame kicks on the beat
+move 3 24-32 s   moire          xor structure stepping per beat, ball teleports
+move 4 32-40 s   buzz           wrapped xor against itself, worst on the downbeat
+move 5 40-48 s   fold           rgb*2 mod ffffff, strips folded in from the edge
+move 6 48-56 s   interference   (t*i)%mod, a new prime every bar
+move 7 56-60 s   static         noise gates open on the beat, then burns out
 ```
 
-Each stage is one whole-screen transformation running at its own rate, and the
-desktop is **not** restored between frames. The shader reads the screen, mangles
-it, writes it back, and the next iteration eats its own output — that drift is
-the escalation. The only reset is at a stage boundary, which is the single
-`InvalidateRect(0, 0, 0)` in the original's loop.
+### Why the audio changes exactly when the picture does
 
-Sound is bytebeat at 8 kHz, and the formulas are salinewin's own
-`sound1`..`sound10` rather than invented, one per stage. The original fires each
-buffer with `CALLBACK_NULL` and no wait, which is why its audio drops out; this
-version feeds a ring of four 100 ms buffers through `waveOut` so each stage's
-track stays up.
+There is one clock: an integer sample counter at 8 kHz (`src/clock.h`).
 
-Ports that are deliberately *not* in here: `bootrec.h` / `\\.\PhysicalDrive0`,
-the `reg_add` task-manager and CMD disabling, and the `NtRaiseHardError` +
-`ExitWindowsEx` ending.
+- the audio thread computes `Clock::at(sample)` for the sample it is about to
+  write, so a movement boundary is a hard cut at an exact sample
+- the render thread computes `Clock::atSeconds(elapsed)`, the same formula, so
+  its cut is on the same sample
+- the kick envelope (`Clock::kick`) is read by the picture *and* used to
+  synthesise the kick drum, so the frame pulses on the drum and not near it
 
-Source studied: `pankoza2-pl/salinewin.exe-Malware`,
-`salinewin1.5-sourcecode.7z`, `salinewin-safety/salinewin/salinewin-safety.cpp`.
+Every visible change is gated to the grid: slides and tiles step per beat,
+colour rotation steps per bar, the fold changes corner per bar, the interference
+changes modulus per bar, and the noise gates open on beats.
+
+### What was taken from salinewin, and what is new
+
+Studied: `pankoza2-pl/salinewin.exe-Malware`, `salinewin1.5-sourcecode.7z`,
+`salinewin-safety/salinewin/salinewin-safety.cpp`. The knowledge taken:
+
+- **`COLORREF` is `0x00BBGGRR`**, so per-pixel addition carries red into green
+  into blue. That carry is the genre's rainbow drift and it is impossible to get
+  from plain RGB arithmetic. Every colour move here does its arithmetic in that
+  order.
+- doing the shader work in a `CreateDIBSection` and blitting it back, rather than
+  painting primitives, is what gives the whole-screen texture
+- `SRCINVERT` against your own offset screen is the cheapest way to make a
+  machine look electrocuted — **but** XORing near-identical frames goes black in
+  flat areas, so `moveBuzz` does it wrapped and in memory with a lift instead
+- pull the frame in from *outside* the screen to wrap the desktop; read outside
+  the DC and you just erase it
+- `(t * i) % mod` gives interference patterns for free, and changing `mod`
+  restructures them completely
+
+New here: the seven movements, the bar-locked clock, the drum kit and the
+arrangement, the per-bar base-frame reset that keeps the picture readable, and
+the geometric mangle that all moves share.
 
 ## What it does not do
 
@@ -65,7 +84,7 @@ Source studied: `pankoza2-pl/salinewin.exe-Malware`,
 - no MBR / boot sector / partition table access
 - no process injection, no elevation, no network, no persistence
 - no input capture, no task-manager games, no hiding itself
-- no exit key: it ends on its own after 57 seconds (90 s watchdog as a backstop)
+- no exit key: it ends on its own after 60 seconds (100 s watchdog as a backstop)
 
 It *does* paint on the desktop DC, which is the entire point and also the one
 honest caveat: that is why there are two warnings, and why the last twenty

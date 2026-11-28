@@ -132,8 +132,8 @@ static void fakeDesktop(MemGfx& g)
 // ------------------------------------------------------------------- driver
 struct Recorder
 {
-    int count[STAGE_COUNT + 1] = {0};
-    void operator()(int id, int lvl, double sec) { (void)lvl; (void)sec; if (id >= 0) count[id]++; }
+    int lastMove = -2;
+    void operator()(int id, int lvl, double sec) { (void)id; (void)lvl; (void)sec; }
 };
 
 int main(int argc, char** argv)
@@ -147,17 +147,18 @@ int main(int argc, char** argv)
     MemGfx g;
     g.init(W, H);
     fakeDesktop(g);
+    g.snapshot();          // what "repainting the desktop" gets us back to
 
     ShowState st;
     Recorder rec;
 
-    const int   frameMs = 50;                 // 20 fps of simulated time
-    const double total  = SHOW_LENGTH + 1.0;
-    const double snaps[] = { 2.0, 6.5, 11.0, 16.0, 20.0, 25.0,
-                             29.0, 34.0, 38.0, 43.0, 47.0, 49.5 };
+    const int   frameMs = 25;                 // 40 fps of simulated time
+    const double total  = SHOW_LENGTH;
+    // one snap in the middle of the lead-in, then mid-movement for all seven
+    const double snaps[] = { 2.0, 8.0, 16.0, 24.0, 32.0, 40.0, 48.0, 56.0 };
     const int nSnaps = (int)(sizeof(snaps) / sizeof(snaps[0]));
 
-    int cols = 4, rows = 3, gap = 6;
+    int cols = 4, rows = 2, gap = 6;
     int MW = cols * W + (cols + 1) * gap;
     int MH = rows * H + (rows + 1) * gap;
     std::vector<unsigned char> sheet((size_t)MW * MH * 3, 0x14);
@@ -166,7 +167,7 @@ int main(int argc, char** argv)
     double t = 0.0;
     while (t < total && nextSnap < nSnaps)
     {
-        runShow(g, g, st, t, frameMs / 1000.0, rec);
+        runShow(g, g, st, t, rec);
         t += frameMs / 1000.0;
 
         if (nextSnap < nSnaps && t >= snaps[nextSnap])
@@ -199,9 +200,37 @@ int main(int argc, char** argv)
     writePng(outdir + "/contact_sheet.png", MW, MH, sheet);
     printf("wrote %s/contact_sheet.png\n", outdir.c_str());
 
-    printf("\nstages over %.0fs:\n", total);
-    printf("  lead-in (icon trail, small tiles)\n");
-    for (int i = 0; i < STAGE_COUNT; ++i)
-        printf("  %5.1f-%-5.1f %ls\n", STAGES[i].begin, STAGES[i].end, STAGES[i].name);
+    // ---- audio report: which movement each sample belongs to, and the
+    // waveform envelope, so the cut points can be checked against the pictures
+    printf("\nsamples per movement at %d Hz (one bar = %d samples):\n",
+           BEAT_RATE, SPBAR);
+    printf("  lead-in  0 .. %u\n", LEAD);
+    for (int i = 0; i < MOVE_COUNT; ++i)
+        printf("  move %d   %u .. %u   %ls\n", i,
+               LEAD + (uint32_t)i * SPMOVE, LEAD + (uint32_t)(i + 1) * SPMOVE,
+               moveName(i));
+
+    // envelope in 250 ms columns, printed as a bar chart
+    const int wcols = 96;
+    uint32_t totalS = SHOW_SAMPLES;
+    printf("\nwaveform envelope (peak per column):\n");
+    for (int c = 0; c < wcols; ++c)
+    {
+        uint32_t a = (uint32_t)((uint64_t)totalS * c / wcols);
+        uint32_t b = (uint32_t)((uint64_t)totalS * (c + 1) / wcols);
+        int peak = 0;
+        for (uint32_t s = a; s < b; s += 7)
+        {
+            int v = trackSample(s);
+            if (v < 0) v = -v;
+            if (v > peak) peak = v;
+        }
+        int bars = peak * 40 / 128;
+        char line[128];
+        int n = snprintf(line, sizeof(line), "%5.1fs |", (double)a / BEAT_RATE);
+        for (int i = 0; i < bars; ++i) line[n++] = '#';
+        line[n] = 0;
+        printf("%s\n", line);
+    }
     return 0;
 }

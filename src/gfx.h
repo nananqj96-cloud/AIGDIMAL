@@ -290,7 +290,15 @@ struct MemGfx
         y = (int)(h * 0.5f + sinf(a * 0.7f) * h * 0.30f);
     }
 
-    void restore() { /* desktop image is supplied by the preview harness */ }
+    // the pristine desktop, so the preview's "repaint" is as real as the exe's
+    std::vector<uint32_t> pristine;
+
+    void snapshot() { pristine = px; }
+
+    void restore()
+    {
+        if (pristine.size() == px.size()) px = pristine;
+    }
     void renameWindows(const wchar_t*) { }
     void restoreWindows() { }
 
