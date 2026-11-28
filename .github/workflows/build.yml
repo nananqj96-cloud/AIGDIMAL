@@ -185,9 +185,36 @@ jobs:
           python3 tools/xp_symbols.py build/xp/main_xp.o \
             | tee build/xp/xp-symbols.txt
           echo
-          echo "kernel32 imports in the linked image:"
-          i686-w64-mingw32-objdump -p build/xp/KIC8462852DX-xp.exe \
-            | sed -n '/DLL Name: KERNEL32/,/^$/p' | grep -c . || true
+          # the symbol that broke the XP build, looked for by name in the linked
+          # image and in every object that went into it. it must not be there:
+          # a static import of it is a load failure before WinMain.
+          python3 - <<'PY'
+          import subprocess, sys
+          exe = "build/xp/KIC8462852DX-xp.exe"
+          names = ["InitializeConditionVariable", "SleepConditionVariableCS",
+                   "SleepConditionVariableSRW", "WakeConditionVariable",
+                   "WakeAllConditionVariable", "InitializeSRWLock",
+                   "InitOnceExecuteOnce", "__cxa_guard_acquire",
+                   "__cxa_guard_release"]
+          d = open(exe, "rb").read()
+          found = [n for n in names if n.encode() in d]
+          for n in names:
+              print("  %-30s %s" % (n, "PRESENT" if n.encode() in d else "absent"))
+          # the import table is the authoritative view, not the string table:
+          # a name can appear in a message box and be harmless
+          out = subprocess.run(["i686-w64-mingw32-objdump", "-p", exe],
+                               capture_output=True, text=True).stdout
+          imp = [l.strip().split()[-1] for l in out.splitlines()
+                 if l.strip() and len(l.split()) >= 2
+                 and l.startswith("\t") and not l.strip().startswith(("DLL", "vma"))]
+          bad = [n for n in names if n in imp]
+          if bad or found:
+              print("::error title=xp imports::a Vista-only symbol is referenced: "
+                    + ", ".join(sorted(set(bad + found))))
+              sys.exit(1)
+          print("::notice title=xp imports::no condition variable, SRW, once or "
+                "cxa_guard symbol in the image")
+          PY
 
       - name: audit the XP edition
         run: |
