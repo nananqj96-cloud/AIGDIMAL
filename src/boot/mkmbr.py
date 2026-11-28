@@ -74,8 +74,12 @@ def patch_reloc(dst, obj):
         parts = line.split()
         if len(parts) == 3:
             syms[parts[2]] = int(parts[0], 16)
-    if "reloc_entry" not in syms or "_start" not in syms:
-        sys.exit("reloc_entry/_start symbols missing: cannot patch the jump")
+    if "reloc_entry" not in syms:
+        # this sector computes its own relocated target (it uses DELTA in the
+        # ljmp operand) and has no placeholder to fix
+        return
+    if "_start" not in syms:
+        sys.exit("_start symbol missing: cannot patch the jump")
     # nm on the object file reports offsets inside .text, not linked addresses:
     # _start is offset 0, and the linker places .text at 0x7C00. In the
     # relocated image the code starts at 0x0600, so the target is that plus the
