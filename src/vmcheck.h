@@ -11,9 +11,28 @@
 
 #include <windows.h>
 #include <winioctl.h>
+#ifdef __MINGW32__
+#include <cpuid.h>          // 32-bit mingw has no MSVC-style __cpuid intrinsic
+#else
 #include <intrin.h>
+#endif
 #include <cstdio>
 #include <cstring>
+
+// RegGetValueW is Vista+. XP only has RegQueryValueExW, so every read goes
+// through one helper; the caller always asks for a REG_SZ.
+static bool regStr(HKEY root, const wchar_t* table, const wchar_t* key, wchar_t* out, DWORD chars)
+{
+    HKEY h = nullptr;
+    if (RegOpenKeyExW(root, table, 0, KEY_READ, &h) != ERROR_SUCCESS) return false;
+    DWORD type = 0;
+    DWORD cb   = (chars - 1) * sizeof(wchar_t);
+    bool ok = RegQueryValueExW(h, key, nullptr, &type, (LPBYTE)out, &cb) == ERROR_SUCCESS
+              && (type == REG_SZ || type == REG_EXPAND_SZ);
+    RegCloseKey(h);
+    if (ok) out[cb / sizeof(wchar_t)] = 0;
+    return ok;
+}
 
 struct VmReport
 {
@@ -39,9 +58,15 @@ struct VmReport
 // ---------------------------------------------------------------------------
 static bool vmCpuid()
 {
+#if defined(__MINGW32__)
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    if (!__get_cpuid(1, &a, &b, &c, &d)) return false;
+    return (c & (1u << 31)) != 0;
+#else
     int regs[4] = {};
     __cpuid(regs, 1);
     return (regs[2] & (1 << 31)) != 0;
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -64,10 +89,7 @@ static bool vmFirmware(VmReport& r)
         for (const wchar_t* key : keys)
         {
             wchar_t buf[256] = {};
-            DWORD cb = sizeof(buf) - 2;
-            if (RegGetValueW(HKEY_LOCAL_MACHINE, table, key, RRF_RT_REG_SZ,
-                             nullptr, buf, &cb) != ERROR_SUCCESS)
-                continue;
+            if (!regStr(HKEY_LOCAL_MACHINE, table, key, buf, 256)) continue;
             CharUpperW(buf);
             for (const wchar_t* n : needles)
                 if (wcsstr(buf, n))
@@ -127,6 +149,38 @@ static bool vmDevices(VmReport& r)
         CloseHandle(h);
     }
 
+    // XP's atapi driver often leaves ProductId empty; the Enum key does not
+    {
+        HKEY k = nullptr;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                          L"SYSTEM\\CurrentControlSet\\Enum\\IDE", 0,
+                          KEY_READ, &k) == ERROR_SUCCESS)
+        {
+            for (DWORD i = 0; i < 8; ++i)
+            {
+                wchar_t sub[64] = {};
+                DWORD cl = 64;
+                if (RegEnumKeyExW(k, i, sub, &cl, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS)
+                    break;
+                wchar_t path[256];
+                wsprintfW(path, L"SYSTEM\\CurrentControlSet\\Enum\\IDE\\%s", sub);
+                wchar_t w[256] = {};
+                if (!regStr(HKEY_LOCAL_MACHINE, path, L"FriendlyName", w, 256)) continue;
+                CharUpperW(w);
+                for (const wchar_t* n : needles)
+                    if (wcsstr(w, n))
+                    {
+                        wchar_t ev[128];
+                        wsprintfW(ev, L"ide = %s", w);
+                        r.add(ev);
+                        RegCloseKey(k);
+                        return true;
+                    }
+            }
+            RegCloseKey(k);
+        }
+    }
+
     // GPU: the display adapter description
     DISPLAY_DEVICEW dd = {};
     dd.cb = sizeof(dd);
@@ -156,9 +210,7 @@ static bool vmDevices(VmReport& r)
         for (DWORD i = 0; RegEnumKeyW(k, i, sub, 64) == ERROR_SUCCESS; ++i)
         {
             wchar_t w[256] = {};
-            DWORD cb = sizeof(w) - 2;
-            if (RegGetValueW(k, sub, L"DriverDesc", RRF_RT_REG_SZ, nullptr, w, &cb) != ERROR_SUCCESS)
-                continue;
+            if (!regStr(k, sub, L"DriverDesc", w, 256)) continue;
             CharUpperW(w);
             for (const wchar_t* n : needles)
                 if (wcsstr(w, n))
@@ -208,13 +260,22 @@ static bool vmRegistry(VmReport& r)
 // ---------------------------------------------------------------------------
 static bool vmTiming(VmReport& r)
 {
-    int regs[4];
     LARGE_INTEGER a, b;
     long long total = 0;
     for (int i = 0; i < 64; ++i)
     {
         QueryPerformanceCounter(&a);
+        volatile unsigned dummy = 0;
+#if defined(__MINGW32__)
+        unsigned x = 0, y = 0, z = 0, w = 0;
+        __get_cpuid(0, &x, &y, &z, &w);
+        dummy = x + y + z + w;
+#else
+        int regs[4] = {};
         __cpuid(regs, 0);
+        dummy = (unsigned)(regs[0] + regs[1] + regs[2] + regs[3]);
+#endif
+        (void)dummy;
         QueryPerformanceCounter(&b);
         total += b.QuadPart - a.QuadPart;
     }

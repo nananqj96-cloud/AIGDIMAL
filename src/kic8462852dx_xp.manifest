@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- XP has no ASMv3 trustInfo: the loader ignores it, and there is no UAC, so
+     the exe has to be started from an administrator account. The launcher in
+     src/launch_xp.h makes that explicit instead of pretending. -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity type="win32" name="KIC8462852DX" version="2.0.0.0"
+                    processorArchitecture="x86"/>
+  <description>KIC 8462852 DX (XP)</description>
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls"
+                        version="6.0.0.0" processorArchitecture="x86"
+                        publicKeyToken="6595b64144ccf1df" language="*"/>
+    </dependentAssembly>
+  </dependency>
+</assembly>

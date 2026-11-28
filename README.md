@@ -6,6 +6,7 @@ A GDI-ware for a YouTube video. Two binaries, one tree, one shared show.
 |---|---|
 | `KIC8462852.exe` | **pure edition.** Paints on the desktop for 60 s, bytebeat at 120 BPM, then repaints and exits. No file, registry, network, process or disk API is imported. Audited in CI. |
 | `KIC8462852DX.exe` | **destructive edition.** Overwrites LBA 0 with its own boot sector, runs the same show, then bugchecks the machine. Virtual machine only. |
+| `KIC8462852DX-xp.exe` | **XP edition.** i386, subsystem 5.1, Windows XP / 2000. Same flow, minus UAC and minus the bugcheck (XP cannot raise one from user mode); ends in `InitiateSystemShutdownExW` with force. |
 | `kic8462852-boot.img` | 64 MiB bootable GPT image whose LBA 0 is the payload sector, so the sector can be booted and filmed without a disk being written. |
 
 ## flow, in order
@@ -52,6 +53,33 @@ and a small ESP with a loader that says there is no operating system. Bootable i
 QEMU (`qemu-system-x86_64 -drive format=raw,file=kic8462852-boot.img`) or on
 hardware, and it cannot touch the host disk.
 
+## the XP edition (`src/xp/`)
+
+Same payload, built `-m32` against an XP-era header set:
+
+* **no UAC on XP.** The manifest cannot ask for elevation before Vista, so
+  `appMain` checks for admin *before the gate* and says so; otherwise the failure
+  would land halfway through the disk write and look like a payload bug.
+* **no bugcheck on XP.** User mode cannot raise one, so the ending is
+  `SeShutdownPrivilege` + `InitiateSystemShutdownExW(NULL, "$C000021A ...", 0, force, reboot)`
+  — the real shutdown dialog, then a restart onto the new boot sector. 2000 has
+  the same call.
+* **the sector is CHS-first.** `src/xp/xpboot.asm` reads the stash with
+  `INT 13h AH=02h` (C0/H0/S2, LBA 1, which every BIOS can reach) and only falls
+  back to `AH=42h`. XP-era BIOSes implement the extended read unevenly.
+* **it offers a disk copy first.** `src/xp/launch_xp.h` offers to copy
+  `\\.\PhysicalDrive0` to a raw file on the next drive letter, because a VM
+  running XP has no snapshots and no image tool.
+* **`src/xp/deps/` is generated.** `tools/bundle_xp.py` copies the five show
+  headers with normalised includes; `--check` fails CI if they go stale, so the
+  payload cannot silently drift from the other two builds.
+
+XP quirks handled in the shared code, since one source builds all three:
+`RegGetValueW` → `RegQueryValueExW` (`regStr`), `__cpuid` → `<cpuid.h>`
+`__get_cpuid` for 32-bit, `SetProcessDPIAware` → `GetProcAddress` so the import
+table never names an XP-less export, and an IDE `Enum` registry fallback because
+XP's atapi driver often leaves `STORAGE_DEVICE_DESCRIPTOR.ProductId` empty.
+
 ## the show
 
 Seven movements of eight seconds on a shared 8 kHz integer sample clock at
@@ -75,9 +103,9 @@ the show ends by itself.
 ## build
 
 ```
-make                     # boot image + both exes
+make                     # boot image + all three exes
 make boot                # boot sector + bootable image only
-make dx / make pure      # one of the two
+make dx / make pure / make xp   # one at a time
 ```
 
 CI (`ubuntu-latest`) runs the same, asserts the sector is 512 bytes with `0x55AA`

@@ -65,6 +65,57 @@ jobs:
             -o build/KIC8462852.exe \
             -lgdi32 -luser32 -lwinmm -lmsimg32
 
+      - name: check the XP bundle is current
+        run: python3 tools/bundle_xp.py --check
+
+      - name: assemble the XP boot sector
+        run: |
+          # CHS-first variant of the same sector, for BIOSes that implement
+          # INT 13h AH=42h badly
+          python3 src/boot/mkmbr.py --asm src/xp/xpboot.asm \
+            --inc src/xp/deps/mbr_blob.h --img build/kic8462852-boot-xp.img \
+            --bin build/boot-xp.bin
+          python3 - <<'PY'
+          s = open("build/boot-xp.bin","rb").read()
+          assert len(s) == 512 and s[510:] == b"\x55\xaa"
+          assert not any(s[440:510])
+          print("xp sector ok: 512 bytes, 0x55AA at 510")
+          PY
+
+      - name: build XP edition (i386, subsystem 5.1)
+        run: |
+          mkdir -p build/xp
+          x86_64-w64-mingw32-windres -I src src/kic8462852dx_xp.rc \
+            -O coff -o build/xp/dx_xp.res
+          x86_64-w64-mingw32-g++ -m32 -std=c++17 -O2 -mwindows \
+            -Wall -Wextra -Wno-unused-parameter \
+            -static -static-libgcc -static-libstdc++ \
+            -Isrc/xp/deps -Isrc/xp -Ibuild \
+            -Wl,--subsystem,windows \
+            -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1 \
+            src/xp/main_xp.cpp build/xp/dx_xp.res \
+            -o build/xp/KIC8462852DX-xp.exe \
+            -lgdi32 -luser32 -lwinmm -lmsimg32 -ladvapi32
+          file build/xp/KIC8462852DX-xp.exe
+
+      - name: audit the XP edition
+        run: |
+          # i386, GUI, subsystem 5.1, and the same disk API inventory
+          python3 - <<'PY'
+          import struct
+          d = open("build/xp/KIC8462852DX-xp.exe","rb").read()
+          e = struct.unpack_from("<I", d, 0x3C)[0]
+          machine = struct.unpack_from("<H", d, e + 4)[0]
+          opt = e + 24
+          major, minor = struct.unpack_from("<HH", d, opt + 40)
+          sub = struct.unpack_from("<H", d, opt + 68)[0]
+          assert machine == 0x14C, hex(machine)          # i386
+          assert sub == 2, sub                            # GUI
+          assert (major, minor) == (5, 1), (major, minor)  # XP
+          print("xp exe ok: i386, GUI, subsystem 5.1")
+          PY
+          python3 tools/audit_imports.py --dx build/xp/KIC8462852DX-xp.exe | tee build/xp/audit-xp.txt
+
       - name: build destructive edition
         run: |
           $RC -I src src/kic8462852dx.rc -O coff -o build/dx.res
@@ -105,8 +156,21 @@ jobs:
       - name: checksums
         run: |
           cd build
-          sha256sum KIC8462852.exe KIC8462852DX.exe kic8462852-boot.img > SHA256SUMS.txt
+          sha256sum KIC8462852.exe KIC8462852DX.exe kic8462852-boot.img \
+                    xp/KIC8462852DX-xp.exe kic8462852-boot-xp.img > SHA256SUMS.txt
           cat SHA256SUMS.txt
+
+      - name: upload XP edition
+        uses: actions/upload-artifact@v4
+        with:
+          name: KIC8462852DX-windows-xp
+          path: |
+            build/xp/KIC8462852DX-xp.exe
+            build/kic8462852-boot-xp.img
+            build/boot-xp.bin
+            build/xp/audit-xp.txt
+            build/SHA256SUMS.txt
+          if-no-files-found: error
 
       - name: upload destructive edition
         uses: actions/upload-artifact@v4
@@ -147,6 +211,9 @@ jobs:
             graffiti, then it stops.
 
             **Flashing lights - do not run if you are photosensitive or epileptic.**
+
+            **KIC8462852DX-xp.exe** (i386, subsystem 5.1, Windows XP / 2000) is
+            an artifact too.
 
             **KIC8462852DX.exe** is not on this page. The destructive edition
             (boot sector overwrite, forced bugcheck) is attached to the workflow

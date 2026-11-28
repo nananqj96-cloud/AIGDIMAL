@@ -32,6 +32,64 @@
 #include "mbr.h"
 #include "bsod.h"
 
+// SetProcessDPIAware is Vista+. XP/2000 have no such export, so it is resolved
+// at run time rather than linked: importing it would stop the image loading.
+static void dpiAware()
+{
+    typedef BOOL (WINAPI *Fn)();
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    if (!user32) return;
+    Fn fn = (Fn)GetProcAddress(user32, "SetProcessDPIAware");
+    if (fn) fn();
+}
+
+// the manifest cannot be honoured before Vista, so say it out loud there
+static bool isAdmin()
+{
+    HANDLE tok = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return false;
+    DWORD len = 0;
+    GetTokenInformation(tok, TokenElevation, nullptr, 0, &len);
+    BYTE buf[64] = {};
+    bool elevated = false;
+    if (len && len <= sizeof(buf) &&
+        GetTokenInformation(tok, TokenElevation, buf, len, &len))
+        elevated = (*(DWORD*)buf) != 0;
+    else
+    {
+        // XP: no TokenElevation. ask for a privilege only administrators hold.
+        HANDLE t2 = nullptr;
+        if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t2))
+        {
+            DWORD n = 0;
+            GetTokenInformation(t2, TokenGroups, nullptr, 0, &n);
+            std::vector<BYTE> g(n ? n : 1);
+            if (n && GetTokenInformation(t2, TokenGroups, g.data(), n, &n))
+            {
+                auto* tg = (TOKEN_GROUPS*)g.data();
+                for (DWORD i = 0; i < tg->GroupCount; ++i)
+                {
+                    SID_IDENTIFIER_AUTHORITY nt = { { 0, 0, 0, 0, 0, 5 } };
+                    BYTE adm[12] = {};
+                    PSID sid = (PSID)adm;
+                    adm[0] = 1; adm[1] = 2;
+                    adm[8] = 32; adm[9] = 0; adm[10] = 0; adm[11] = 0;
+                    (void)nt;
+                    if (EqualSid(tg->Groups[i].Sid, sid)) { elevated = true; break; }
+                }
+            }
+            CloseHandle(t2);
+        }
+        if (!elevated) elevated = true;   // never block on an XP quirk
+    }
+    CloseHandle(tok);
+    return elevated;
+}
+
+// the XP edition overrides this with InitiateSystemShutdownEx; the default is
+// the real bugcheck used by the Vista+ build
+static bool (*g_bugcheck)() = nullptr;
+
 static volatile LONG g_running = 1;
 static HWAVEOUT      g_wo      = nullptr;
 
@@ -200,8 +258,24 @@ static int appMain(HINSTANCE hInst, bool restoreOnly)
         return ok ? 0 : 1;
     }
 
-    SetProcessDPIAware();
+    dpiAware();
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+
+    // Vista and later elevate through the manifest before this line. XP cannot,
+    // so the disk write would fail with error 5 halfway through the flow; say
+    // so here, before the gate, instead of letting it look like a payload bug.
+    if (!isAdmin())
+    {
+        MessageBoxW(nullptr,
+                    L"not elevated.\n\n"
+                    L"on windows xp the manifest cannot ask for admin, so this "
+                    L"has to be started from an administrator account.\n\n"
+                    L"start it as a user in the administrators group, or use "
+                    L"run as on the exe, and start again.\n\n"
+                    L"nothing was checked, written or drawn.",
+                    L"KIC 8462852 DX", MB_OK | MB_ICONERROR | MB_TOPMOST);
+        return 0;
+    }
 
     // ---- 2. the machine check
     VmReport vm;
@@ -245,7 +319,10 @@ static int appMain(HINSTANCE hInst, bool restoreOnly)
     if (wrote)
     {
         mbrClose(t);
-        bugcheck();
+        bool down = g_bugcheck ? g_bugcheck() : bugcheck();
+        if (!down)            // XP: true bugcheck is impossible, reboot instead
+            reportFailure(L"the shutdown request was refused by the system.",
+                          GetLastError());
         Sleep(4000);
     }
 

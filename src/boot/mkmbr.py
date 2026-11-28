@@ -216,11 +216,12 @@ def main():
     ap.add_argument("--inc", default=os.path.join(HERE, "mbr_blob.h"))
     ap.add_argument("--img", default="kic8462852-boot.img")
     ap.add_argument("--bin", default=None, help="also keep the raw 512-byte sector")
+    ap.add_argument("--asm", default=os.path.join(HERE, "boot.asm"))
     a = ap.parse_args()
 
     tmp = tempfile.mkdtemp()
     out = os.path.join(tmp, "boot.bin")
-    run_as(os.path.join(HERE, "boot.asm"), out, tmp)
+    run_as(a.asm, out, tmp)
     blob = open(out, "rb").read()
     check_sector(blob)
     if a.bin:

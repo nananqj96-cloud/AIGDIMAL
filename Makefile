@@ -23,8 +23,8 @@ LDLIBS   = -lgdi32 -luser32 -lwinmm -lmsimg32 -ladvapi32
 BUILD   = build
 BOOTIMG = $(BUILD)/kic8462852-boot.img
 
-.PHONY: all boot pure dx clean
-all: boot $(BUILD)/KIC8462852DX.exe $(BUILD)/KIC8462852.exe
+.PHONY: all boot pure dx xp clean
+all: boot $(BUILD)/KIC8462852DX.exe $(BUILD)/KIC8462852.exe $(BUILD)/xp/KIC8462852DX-xp.exe
 
 # ---- boot sector: assembled, then padded into a 64 MiB bootable GPT image
 boot: $(BUILD)/mbr_blob.h
@@ -46,6 +46,25 @@ $(BUILD)/KIC8462852.exe: src/kic8462852.cpp
 	$(RC) src/kic8462852.rc -O coff -o $(BUILD)/pure.res
 	$(CXX) $(CXXFLAGS) -Wl,--subsystem,windows src/kic8462852.cpp $(BUILD)/pure.res \
 	       -o $@ -lgdi32 -luser32 -lwinmm -lmsimg32
+
+# ---- Windows XP / 2000 edition: 32-bit image, subsystem 5.01
+# mingw's -m32 needs the 32-bit libstdc++ (g++-mingw-w64-i686 on debian)
+xp: $(BUILD)/xp/KIC8462852DX-xp.exe
+$(BUILD)/xp/KIC8462852DX-xp.exe: src/xp/main_xp.cpp src/xp/launch_xp.h $(BUILD)/xp/mbr_blob.h
+	@mkdir -p $(BUILD)/xp
+	$(PYTHON) tools/bundle_xp.py --check
+	$(RC) -I src src/kic8462852dx_xp.rc -O coff -o $(BUILD)/xp/dx_xp.res
+	$(CXX) -m32 $(CXXFLAGS) -Isrc/xp/deps -Isrc/xp -I$(BUILD)/xp \
+	       -Wl,--subsystem,windows \
+	       -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1 \
+	       src/xp/main_xp.cpp $(BUILD)/xp/dx_xp.res \
+	       -o $@ $(LDLIBS)
+
+$(BUILD)/xp/mbr_blob.h: src/xp/xpboot.asm src/boot/mkmbr.py
+	@mkdir -p $(BUILD)/xp
+	$(PYTHON) src/boot/mkmbr.py --asm src/xp/xpboot.asm \
+	       --inc $(BUILD)/xp/mbr_blob.h --img $(BUILD)/kic8462852-boot-xp.img \
+	       --bin $(BUILD)/boot-xp.bin
 
 clean:
 	rm -rf $(BUILD)
