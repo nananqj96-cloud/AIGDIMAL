@@ -84,7 +84,7 @@ jobs:
           # Boot an image, wait, film the screen through the monitor socket.
           shot () {   # $1 iso  $2 seconds  $3 out.ppm  $4 log
             rm -f /tmp/mon.sock "$3"
-            timeout 150 qemu-system-x86_64 \
+            timeout 260 qemu-system-x86_64 \
               -m 512 -smp 1 -cdrom "$1" -boot d -display none -no-reboot \
               -monitor unix:/tmp/mon.sock,server,nowait \
               -D "$4" >/dev/null 2>>"$4" &
@@ -92,11 +92,15 @@ jobs:
             for i in $(seq 1 40); do [ -S /tmp/mon.sock ] && break; sleep 0.5; done
             sleep "$2"
             printf 'screendump %s\n' "$3" | socat - UNIX-CONNECT:/tmp/mon.sock >/dev/null 2>&1
-            sleep 4
+            sleep 5
+            printf 'screendump %s.late\n' "$3" | socat - UNIX-CONNECT:/tmp/mon.sock >/dev/null 2>&1
+            sleep 5
             kill $QPID 2>/dev/null; wait $QPID 2>/dev/null
           }
-          shot cd/TOS_Distro.ISO 45 /tmp/distro.ppm /tmp/distro.log
-          shot foxxyOS.iso     45 /tmp/foxxy.ppm  /tmp/foxxy.log
+          # TempleOS is slow under emulation: give it two minutes, film twice
+          shot cd/TOS_Distro.ISO 120 /tmp/distro.ppm /tmp/distro.log
+          shot foxxyOS.iso     120 /tmp/foxxy.ppm  /tmp/foxxy.log
+          ls -l /tmp/*.ppm* 2>/dev/null
           ls -l /tmp/*.ppm /tmp/*.log 2>/dev/null
           python3 - <<'PY2'
           import pathlib, collections
@@ -113,12 +117,14 @@ jobs:
                   px[body[i:i+3]] += 1
               return w, h, len(px), px.most_common(3)
           for name in ("distro", "foxxy"):
-              st = stats(f"/tmp/{name}.ppm")
-              if not st:
-                  print(f"::notice title=boot-{name}::no screendump")
-              else:
-                  w, h, n, top = st
-                  print(f"::notice title=boot-{name}::{w}x{h}, {n} colours, top {top}")
+              for suffix in ("", ".late"):
+                  st = stats(f"/tmp/{name}.ppm{suffix}")
+                  if not st:
+                      print(f"::notice title=boot-{name}{suffix}::no screendump")
+                  else:
+                      w, h, n, top = st
+                      print(f"::notice title=boot-{name}{suffix}::{w}x{h}, "
+                            f"{n} colours, white {top[0][1]}px, top {top[:2]}")
           for name in ("distro", "foxxy"):
               log = pathlib.Path(f"/tmp/{name}.log")
               if log.exists():
@@ -130,7 +136,8 @@ jobs:
           elif d.exists() and f.exists():
               print("::notice title=boot::the two screens differ, as they should")
           PY2
-          [ -s /tmp/foxxy.ppm ] && cp /tmp/foxxy.ppm foxxyOS-boot.ppm
+          [ -s /tmp/foxxy.ppm.late ] && cp /tmp/foxxy.ppm.late foxxyOS-boot.ppm \
+            || { [ -s /tmp/foxxy.ppm ] && cp /tmp/foxxy.ppm foxxyOS-boot.ppm; }
 
       - name: publish
         run: |
