@@ -361,13 +361,19 @@ static inline void drawStory(Canvas& c, W666& s, const Art& face)
     }
     else
     {
-        // the face, growing, with the shake the caller adds
-        int sz = 200 + (f - 130) * 6;
-        if (sz > s.H) sz = s.H;
-        int x = s.W / 2 - sz / 2 + ((f % 3) - 1) * 4;
-        int y = s.H / 2 - sz / 2;
-        c.image(face, x, y, sz, sz * face.h / face.w);
-        c.put(s.W / 2 - c.tw(L"look behind you", FONT_TITLE) / 2, s.H - 90,
+        // the face grows from a third of the screen to all of it. Height first,
+        // width from the image's own aspect: the face is 4:3 and drawing it into
+        // a square box squashes it.
+        int hh = 240 + (f - 130) * 14;
+        if (hh > s.H) hh = s.H;
+        int ww = hh * face.w / face.h;
+        if (ww > s.W) { ww = s.W; hh = ww * face.h / face.w; }
+        int x = s.W / 2 - ww / 2 + ((f % 3) - 1) * 5;
+        int y = s.H / 2 - hh / 2;
+        c.image(face, x, y, ww, hh);
+        // the line sits over the face, which is what a caption should do, and
+        // out of the way of the eyes
+        c.put(s.W / 2 - c.tw(L"look behind you", FONT_TITLE) / 2, s.H - 96,
               L"look behind you", px(0xC0, 0x10, 0x10), FONT_TITLE);
     }
 }
