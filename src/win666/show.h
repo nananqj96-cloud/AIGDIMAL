@@ -70,6 +70,11 @@ struct W666
     bool     installCloseVisible = true;
     bool     installDismissed = false;
 
+    // the first question, before setup starts
+    bool     installPromptDone = false;
+    bool     installPromptNo = true;
+    bool     installPromptClose = true;
+
     // desktop
     int      wallpaper = 0;             // index into the three backgrounds
     int      wallTimer = 0;
@@ -135,6 +140,16 @@ static inline StartMenuBox startMenuBox(const W666& s)
     return b;
 }
 
+static inline void installPromptBox(W666& s, Dialog& d)
+{
+    d.x = s.W / 2 - 250; d.y = s.H / 2 - 95; d.w = 500; d.h = 190;
+    d.title = L"Windows 666";
+    d.body = L"Install Windows 666?";
+    d.yes = W666_Y; d.no = W666_N;
+    d.noVisible = s.installPromptNo;
+    d.closeVisible = s.installPromptClose;
+}
+
 static inline void notesDialogBox(W666& s, Dialog& d)
 {
     d.x = s.W / 2 - 230; d.y = s.H / 2 - 90; d.w = 460; d.h = 180;
@@ -177,7 +192,7 @@ static inline void drawInstaller(Canvas& c, W666& s)
     c.put(76, 150, red ? L"copying files... please do not turn off your computer"
                        : L"copying files...", ink, FONT_UI_BOLD);
 
-    progressBar(c, 76, 190, s.W - 152, 26, s.installPct, accent,
+    progressBar(c, 76, 190, s.W - 152, 26, s.installPromptDone ? s.installPct : 0, accent,
                 red ? px(0x55, 0x18, 0x18) : px(0xE0, 0xE0, 0xE0),
                 red ? px(0x8A, 0x2A, 0x2A) : px(0x9A, 0x9A, 0x9A));
     wchar_t pct[8];
@@ -220,6 +235,15 @@ static inline void drawInstaller(Canvas& c, W666& s)
                             : L"this will take a few minutes.", ink, FONT_UI);
     if (!red)
         c.put(76, s.H - 48, L"Windows 666 is not a real operating system.", px(0x80, 0x80, 0x80), FONT_UI);
+
+    // the first question, over the setup screen
+    if (!s.installPromptDone)
+    {
+        Dialog d;
+        installPromptBox(s, d);
+        drawDialog(c, d, true);
+        return;
+    }
 
     // the error dialog over the top
     if (s.installAsked)

@@ -48,6 +48,26 @@ int main()
     int cues = 0;
     bool bug = false;
 
+    // ---- the first question: Install Windows 666?
+    // NO deletes itself, the X deletes itself, and only then does YES start
+    // the installer. Nothing may be installed before this is answered.
+    runMs(s, 2000, cues, bug);
+    check(s.installPct == 0, "installer has not started while the question is up");
+    {
+        Dialog pd;
+        installPromptBox(s, pd);
+        int yx, nx;
+        dialogLayout(pd, yx, nx);
+        int py = pd.y + pd.h - 40;
+        click(s, nx + 10, py + 10);
+        check(!s.installPromptNo, "install prompt: NO removed itself");
+        click(s, pd.x + pd.w - 20, pd.y + 15);
+        check(!s.installPromptClose, "install prompt: X removed itself");
+        check(!s.installPromptDone, "install prompt: clicks did not answer it");
+        click(s, yx + 10, py + 10);
+        check(s.installPromptDone, "install prompt: YES started the installer");
+    }
+
     // ---- installer
     runMs(s, 12032, cues, bug);           // one tick past the 50% mark
     check(s.stage == W6_INSTALL, "installer still running at 12 s");
@@ -147,8 +167,11 @@ int main()
         int ny = td.y + td.h - 40;
         click(s, nx + 10, ny + 10);
         check(!s.trashNoVisible, "trash: NO removed itself");
+        // clickme.exe's X really does close the dialog
         click(s, td.x + td.w - 20, td.y + 15);
-        check(!s.trashCloseVisible, "trash: X removed itself");
+        check(s.stage == W6_DESKTOP, "trash: X closed the dialog");
+        click(s, CLICKME_ICON_X + 10, CLICKME_ICON_Y + 10);   // reopen it
+        check(s.stage == W6_TRASH_ASK, "trash: reopened after the X");
         click(s, yx + 10, ny + 10);
     }
     check(s.stage == W6_TRASH_MOVE, "trash: YES started the crawl");

@@ -270,6 +270,17 @@ int main(int argc, char** argv)
     makeDirs(sh.out);
     sh.start(1024, 768);
 
+    // ---- the first question: Install Windows 666?
+    sh.run(600);
+    sh.snap("install_prompt");
+    {
+        Dialog pd;
+        installPromptBox(sh.s, pd);
+        int yx, nx;
+        dialogLayout(pd, yx, nx);
+        sh.click(yx + 10, pd.y + pd.h - 30);
+    }
+
     // ---- installer: 20 % and then the red half with the missing-file dialog
     sh.run(4800);
     sh.snap("install_20");

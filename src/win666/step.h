@@ -54,6 +54,22 @@ static inline bool w666Click(W666& s, int mx, int my, StepOut& o)
     {
     case W6_INSTALL:
     {
+        // the first question: Install Windows 666? NO deletes itself, and the
+        // X deletes itself too, so the only way on is YES
+        if (!s.installPromptDone)
+        {
+            Dialog d;
+            installPromptBox(s, d);
+            if (dialogHitNo(d, mx, my)) { s.installPromptNo = false; return true; }
+            if (dialogHitClose(d, mx, my)) { s.installPromptClose = false; return true; }
+            if (dialogHitYes(d, mx, my))
+            {
+                s.installPromptDone = true;
+                s.stageMs = 0;
+                return true;
+            }
+            return true;                    // the installer waits for an answer
+        }
         if (!s.installAsked || s.installDismissed) return false;
         Dialog d;
         d.x = s.W / 2 - 280; d.y = s.H / 2 - 80; d.w = 560; d.h = 190;
@@ -152,7 +168,14 @@ static inline bool w666Click(W666& s, int mx, int my, StepOut& o)
         Dialog d;
         trashDialogBox(s, d);
         if (dialogHitNo(d, mx, my)) { s.trashNoVisible = false; return true; }
-        if (dialogHitClose(d, mx, my)) { s.trashCloseVisible = false; return true; }
+        // clickme.exe is the one dialog whose X actually closes it: NO deletes
+        // itself forever, but the X is a way out of this question
+        if (dialogHitClose(d, mx, my))
+        {
+            s.trashCloseVisible = true;
+            s.go(W6_DESKTOP);
+            return true;
+        }
         if (dialogHitYes(d, mx, my))
         {
             s.trashAnswer = true;
@@ -195,6 +218,9 @@ static inline void w666Step(W666& s, int dtMs, StepOut& o)
     {
     case W6_INSTALL:
     {
+        // nothing is installed until the first question has been answered
+        if (!s.installPromptDone) break;
+
         // 0-50 % over the first INSTALL_ASK_MS, then 50-99 % while the dialog is
         // up, then the tail after YES. The bar never reaches 100 before the
         // desktop, because 100 % is the joke this installer is not making.
