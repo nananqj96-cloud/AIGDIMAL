@@ -1,0 +1,82 @@
+name: foxxyOS
+
+on:
+  push:
+    branches: ['**']
+    paths: ['foxxy/**', '.github/workflows/foxxy.yml']
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install a compiler
+        run: sudo apt-get update && sudo apt-get install -y g++ python3
+
+      # The HolyC sources cannot be compiled without TempleOS, so everything
+      # that can be verified is verified here instead: the language, both
+      # tutorials, both editors, the palette, and -- most importantly -- that
+      # every TempleOS function the HolyC calls really exists.
+      - name: the pfox language
+        working-directory: foxxy
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter -Ifoxxy/pfox \
+            foxxy/pfox/compile.cpp foxxy/pfox/tutorial.cpp \
+            foxxy/pfox/tutorial_holyc.cpp foxxy/pfox/editor.cpp \
+            foxxy/pfox/test_pfox.cpp -o /tmp/test_pfox
+          /tmp/test_pfox | tail -3
+
+      - name: the tutorial is complete and every example compiles
+        working-directory: foxxy
+        run: |
+          g++ -std=c++17 -O2 -Ifoxxy/pfox \
+            foxxy/pfox/compile.cpp foxxy/pfox/tutorial.cpp \
+            foxxy/pfox/tutorial_holyc.cpp foxxy/pfox/editor.cpp \
+            foxxy/pfox/test_tutorial.cpp -o /tmp/test_tutorial
+          /tmp/test_tutorial | tail -3
+
+      - name: two editors, one UI
+        working-directory: foxxy
+        run: |
+          g++ -std=c++17 -O2 -Ifoxxy/pfox \
+            foxxy/pfox/compile.cpp foxxy/pfox/tutorial.cpp \
+            foxxy/pfox/tutorial_holyc.cpp foxxy/pfox/editor.cpp \
+            foxxy/pfox/test_editors.cpp -o /tmp/test_editors
+          /tmp/test_editors | tail -3
+
+      - name: the theme matches the rendered design
+        run: python3 foxxy/tools/check_palette.py
+
+      - name: the HolyC only calls functions TempleOS really has
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 foxxy/tools/check_holyc.py
+
+      - name: the generated tutorials are current
+        run: python3 foxxy/tools/gen_tutorial.py --check
+
+      - name: every shipped example compiles
+        run: |
+          g++ -std=c++17 -O2 -Ifoxxy/pfox foxxy/pfox/compile.cpp \
+            foxxy/tools/check_examples.cpp -o /tmp/check_examples
+          /tmp/check_examples foxxy/examples
+
+      - name: render the screens
+        run: |
+          g++ -std=c++17 -O2 -Ifoxxy/pfox \
+            foxxy/pfox/compile.cpp foxxy/pfox/tutorial.cpp \
+            foxxy/pfox/tutorial_holyc.cpp foxxy/pfox/editor.cpp \
+            foxxy/tools/mockui.cpp -o /tmp/mockui
+          mkdir -p build/foxxy && /tmp/mockui build/foxxy
+
+      - name: upload the screens and the HolyC sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: foxxyos
+          path: |
+            build/foxxy/*.png
+            foxxy/hc/*.HC
+            foxxy/examples/*.pfox
+            foxxy/logo/*.png

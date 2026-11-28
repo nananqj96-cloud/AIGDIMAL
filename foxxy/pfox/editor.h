@@ -37,9 +37,21 @@ struct Token
     std::string text;
 };
 
+// Which language a pane is editing. The chrome, the gutter, the status bar and
+// the tutorial pane are identical for both -- only the colouring rules and the
+// help text change. That is the requirement: two editors, one UI.
+enum class Lang { Pf, HolyC };
+
 // Colour one line. No state is carried between lines: pfox has no multi-line
-// constructs, so a plain function is correct and a full lexer would be lying.
+// constructs, so a plain function is correct. HolyC does have block comments,
+// and the caller passes the state in and gets it back for that reason.
 std::vector<Token> colourLine(const std::string& line);
+
+std::vector<Token> colourLineHolyC(const std::string& line, bool& inBlockComment);
+bool               hasBlockComment(const std::string& line);
+
+std::vector<Token> colourLineFor(Lang lang, const std::string& line,
+                                 bool& inBlockComment);
 
 // The colour for a token kind, as 0xRRGGBB, so the caller can hand it to any
 // renderer -- the OS's or the preview tool's.
@@ -80,6 +92,11 @@ struct Status
 };
 
 Status compileStatus(const EditorDoc& doc);
+
+// ---- the HolyC editor's own tutorial --------------------------------------
+// Same seven-tab shape as the pfox one: a person who learned one language
+// should recognise the other's help on sight.
+const std::vector<TutorialTab>& tutorialHolyC();
 
 // ---- the tutorial pane -----------------------------------------------------
 struct TutorialView

@@ -157,6 +157,159 @@ unsigned colourOf(TokKind k)
     return 0xD8DCE4;
 }
 
+// ---- HolyC colouring -------------------------------------------------------
+// TempleOS's own language. Keywords, the built-in types, DolDoc's $...$
+// escapes (which are a real part of any HolyC source on disk), // comments and
+// /* ... */ block comments, which is the one thing pfox does not have.
+static bool hcKeyword(const std::string& w)
+{
+    static const char* kw[] = {
+        "if","else","while","do","for","switch","case","default","break",
+        "continue","return","goto","class","extern","public","define","import",
+        "try","catch","throw","lock","no_warn","interrupt","argpop","haser",
+        "union","lastclass","sizeof","offset","sub_switch","switch",
+    };
+    for (const char* k : kw) if (iequal(w, k)) return true;
+    return false;
+}
+
+static bool hcType(const std::string& w)
+{
+    // the primitives, then the four structures a beginner actually touches
+    static const char* ty[] = {
+        "U0","U8","U16","U32","U64","I8","I16","I32","I64","F64","Bool","U1",
+        "CTask","CDC","CDoc","CDocEntry","CCtrl","CWin","CMenu","CBinFile",
+        "CColor","CTaskSettings","CHeapCtrl"
+    };
+    for (const char* k : ty) if (iequal(w, k)) return true;
+    return false;
+}
+
+static bool hcBuiltin(const std::string& w)
+{
+    static const char* bn[] = {
+        "Print","DocPrint","MStrPrint","StrNew","Free","MAlloc","CAlloc",
+        "PopUpOk","PopUpNoYes","PopUpGetStr","PopUpGetI64","Spawn","Kill",
+        "Exit","GrRect","GrLine","GrPrint","GrText","DCFill","DCRect",
+        "GrPlot","DocPut","DocNew","Ed","View","Refresh","RegWrite","Cd",
+        "TempStr","StrCpy","StrCmp","MemCpy","MemSet","Now","GetCurTime"
+    };
+    for (const char* k : bn) if (iequal(w, k)) return true;
+    return false;
+}
+
+std::vector<Token> colourLineFor(Lang lang, const std::string& line,
+                                 bool& inBlockComment)
+{
+    if (lang == Lang::Pf) return colourLine(line);
+    return colourLineHolyC(line, inBlockComment);
+}
+
+std::vector<Token> colourLineHolyC(const std::string& line, bool& inBlock)
+{
+    std::vector<Token> out;
+    size_t i = 0;
+
+    // continuation of a /* ... */ that started on an earlier line
+    if (inBlock)
+    {
+        size_t e = line.find("*/");
+        size_t n = (e == std::string::npos) ? line.size() : e + 2;
+        Token t; t.start = 0; t.len = (int)n; t.kind = TokKind::Comment;
+        t.text = line.substr(0, n);
+        out.push_back(t);
+        if (e == std::string::npos) return out;
+        inBlock = false;
+        i = n;
+    }
+
+    while (i < line.size())
+    {
+        char c = line[i];
+        if (std::isspace((unsigned char)c)) { ++i; continue; }
+
+        if (c == '/' && i + 1 < line.size() && line[i + 1] == '/')
+        {
+            Token t; t.start = (int)i; t.len = (int)(line.size() - i);
+            t.kind = TokKind::Comment; t.text = line.substr(i);
+            out.push_back(t);
+            return out;
+        }
+        if (c == '/' && i + 1 < line.size() && line[i + 1] == '*')
+        {
+            size_t e = line.find("*/", i + 2);
+            size_t n = (e == std::string::npos) ? line.size() : e + 2;
+            Token t; t.start = (int)i; t.len = (int)(n - i);
+            t.kind = TokKind::Comment; t.text = line.substr(i, n - i);
+            out.push_back(t);
+            if (e == std::string::npos) { inBlock = true; return out; }
+            i = n;
+            continue;
+        }
+        // DolDoc: $...$ is a formatting escape and is part of the source
+        if (c == '$')
+        {
+            size_t j = line.find('$', i + 1);
+            size_t n = (j == std::string::npos) ? line.size() : j + 1;
+            Token t; t.start = (int)i; t.len = (int)(n - i);
+            t.kind = TokKind::Widget; t.text = line.substr(i, n - i);
+            out.push_back(t);
+            i = n;
+            continue;
+        }
+        if (c == '"')
+        {
+            size_t j = i + 1;
+            while (j < line.size() && !(line[j] == '"' && line[j - 1] != '\\')) ++j;
+            if (j < line.size()) ++j;
+            Token t; t.start = (int)i; t.len = (int)(j - i);
+            t.kind = TokKind::Number; t.text = line.substr(i, j - i);
+            out.push_back(t);
+            i = j;
+            continue;
+        }
+        if (isWordChar(c))
+        {
+            size_t j = i;
+            while (j < line.size() && isWordChar(line[j])) ++j;
+            std::string w = line.substr(i, j - i);
+            TokKind k = TokKind::Plain;
+            // a name followed by ( is a call, and calls read as actions
+            size_t k2 = j;
+            while (k2 < line.size() && line[k2] == ' ') ++k2;
+            if (hcType(w))         k = TokKind::Property;
+            else if (hcKeyword(w)) k = TokKind::Keyword;
+            else if (hcBuiltin(w)) k = TokKind::Action;
+            else if (k2 < line.size() && line[k2] == '(') k = TokKind::Action;
+            Token t; t.start = (int)i; t.len = (int)(j - i); t.kind = k; t.text = w;
+            out.push_back(t);
+            i = j;
+            continue;
+        }
+        if (std::isdigit((unsigned char)c))
+        {
+            size_t j = i;
+            while (j < line.size() && (std::isalnum((unsigned char)line[j]) || line[j] == '.'))
+                ++j;
+            Token t; t.start = (int)i; t.len = (int)(j - i);
+            t.kind = TokKind::Number; t.text = line.substr(i, j - i);
+            out.push_back(t);
+            i = j;
+            continue;
+        }
+        Token t; t.start = (int)i; t.len = 1; t.kind = TokKind::Punct;
+        t.text = std::string(1, c);
+        out.push_back(t);
+        ++i;
+    }
+    return out;
+}
+
+bool hasBlockComment(const std::string& line)
+{
+    return line.find("/*") != std::string::npos;
+}
+
 // ---- the document ----------------------------------------------------------
 EditorDoc EditorDoc::fromText(const std::string& text)
 {

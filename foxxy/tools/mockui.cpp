@@ -93,7 +93,8 @@ static const unsigned char G_DOT[7]   = {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C};
 static const unsigned char G_DASH[7]  = {0x00,0x00,0x00,0x0E,0x00,0x00,0x00};
 static const unsigned char G_GT[7]    = {0x10,0x08,0x04,0x02,0x04,0x08,0x10};
 static const unsigned char G_SLASH[7] = {0x01,0x02,0x02,0x04,0x08,0x08,0x10};
-static const unsigned char G_QUOTE[7] = {0x0A,0x0A,0x28,0x00,0x00,0x00,0x00};
+static const unsigned char G_QUOTE[7] = {0x0A,0x0A,0x0A,0x00,0x00,0x00,0x00};
+static const unsigned char G_BSLASH[7]= {0x10,0x08,0x08,0x04,0x02,0x02,0x01};
 static const unsigned char G_EQ[7]    = {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00};
 static const unsigned char G_COMMA[7] = {0x00,0x00,0x00,0x00,0x0C,0x04,0x08};
 static const unsigned char G_LP[7]    = {0x02,0x04,0x08,0x08,0x08,0x04,0x02};
@@ -128,7 +129,7 @@ const unsigned char* Font::glyph(char c)
     case '=': return G_EQ;    case ',': return G_COMMA; case '(': return G_LP;
     case ')': return G_RP;    case '%': return G_PCT;   case '*': return G_STAR;
     case '?': return G_QM;    case '+': return G_PLUS;  case '!': return G_BANG;
-    case '_': return G_UNDER;
+    case '_': return G_UNDER;  case '\\': return G_BSLASH;
     default: return nullptr;
     }
 }
@@ -383,13 +384,7 @@ static void wallpaper(Image& im)
         }
     };
     (void)0;
-    struct Tri { int x0, y0, x1, y1, x2, y2; unsigned c; };
     const int S = 150;                       // half size
-    auto tri = [&](Tri t) {
-        Poly p; p.c = t.c;
-        p.v = { {t.x0,t.y0}, {t.x1,t.y1}, {t.x2,t.y2} };
-        poly(p);
-    };
     int X = cx, Y = cy;
     // ---- the head, as one solid silhouette ---------------------------------
     // Outline in order, clockwise from the left ear tip. Two ears, two cheeks
@@ -563,6 +558,14 @@ static void sceneDesktop(Image& im)
     taskbar(im, "");
 }
 
+static const char* kSampleHolyC =
+    "// a first program\n"
+    "U0 Hello()\n"
+    "{\n"
+    "  \"Hello from HolyC\\n\";\n"
+    "}\n"
+    "Hello;\n";
+
 // ---------------------------------------------------------------------------
 //  scene 2: the editor, with the tutorial open behind F1
 // ---------------------------------------------------------------------------
@@ -577,22 +580,28 @@ static const char* kSampleProgram =
     "      custompopupcontent:name = \"Hello\"\n"
     "      custompopupcontent:insidetext = \"you clicked press.\"\n";
 
-static void sceneEditor(Image& im, bool tutorial)
+static void sceneEditor(Image& im, bool tutorial, bool holyc = false)
 {
     wallpaper(im);
     im.rectA(0, 0, im.W, im.H, 0x000000, 120);
 
     int x = 40, y = 30, w = im.W - 80, h = im.H - 110;
-    windowChrome(im, x, y, w, h, tutorial ? "EDITOR  -  F1 TUTORIAL" : "EDITOR  -  UNTITLED.PFOX");
+    windowChrome(im, x, y, w, h,
+                 holyc ? (tutorial ? "HOLYC EDITOR  -  F1 TUTORIAL"
+                                   : "HOLYC EDITOR  -  UNTITLED.HC")
+                       : (tutorial ? "PFOX EDITOR  -  F1 TUTORIAL"
+                                   : "PFOX EDITOR  -  UNTITLED.PFOX"));
 
     // line numbers + gutter
     int codeX = x + 44, codeY = y + 46;
     im.rect(x + 1, y + 32, 36, h - 34, 0x0F1114);
     im.rect(x + 37, y + 32, 1, h - 34, pal::LINE);
 
-    pfox::EditorDoc doc = pfox::EditorDoc::fromText(kSampleProgram);
+    pfox::EditorDoc doc = pfox::EditorDoc::fromText(holyc ? kSampleHolyC
+                                                          : kSampleProgram);
     pfox::Status st = pfox::compileStatus(doc);
 
+    bool inBlock = false;
     int lineH = 13;
     int maxLines = (h - 60) / lineH;
     int shown = (int)doc.lines.size() < maxLines ? (int)doc.lines.size() : maxLines;
@@ -607,19 +616,20 @@ static void sceneEditor(Image& im, bool tutorial)
         std::snprintf(num, sizeof num, "%d", i + 1);
         im.text(x + 30 - (int)std::strlen(num) * 6, ly, num, pal::TEXT_D);
 
-        int cx = codeX;
-        for (const auto& t : pfox::colourLine(doc.lines[i]))
+        bool blk = inBlock;
+        for (const auto& t : pfox::colourLineFor(holyc ? pfox::Lang::HolyC
+                                                       : pfox::Lang::Pf,
+                                                 doc.lines[i], blk))
         {
-            unsigned c = pfox::colourOf(t.kind);
-            // indentation is significant, so it is shown as spaced dots
-            im.text(cx, ly, t.text, c);
-            cx += (int)t.text.size() * 6;
+            // the token knows its own column, so spacing survives: drawing each
+            // word at the previous word's end silently ate every space
+            im.text(codeX + t.start * 6, ly, t.text, pfox::colourOf(t.kind));
         }
         if (caretHere) im.rect(codeX + 6 * 24, ly - 1, 1, 9, pal::AMBER);
     }
 
     // the running pane on the right
-    int px_ = x + w * 62 / 100, pw = w - (px_ - x) - 12;
+    int px_ = x + w * 62 / 100;
     im.rect(px_, y + 40, 1, h - 52, pal::LINE);
     im.text(px_ + 16, y + 46, "RUNNING", pal::TEXT_D);
     int ry = y + 68;
@@ -643,7 +653,14 @@ static void sceneEditor(Image& im, bool tutorial)
     int sy = y + h - 26;
     im.rect(x + 1, sy, w - 2, 25, 0x0F1114);
     im.rect(x + 1, sy, w - 2, 1, pal::LINE);
-    if (st.ok)
+    if (holyc)
+    {
+        // HolyC is compiled by TempleOS itself, so the bar reports that
+        // honestly rather than pretending pfox ran
+        im.disc(x + 18, sy + 12, 4, pal::CYAN);
+        im.text(x + 30, sy + 9, "HOLYC  COMPILED BY TEMPLEOS", pal::CYAN);
+    }
+    else if (st.ok)
     {
         im.disc(x + 18, sy + 12, 4, pal::GREEN);
         char buf[96];
@@ -792,6 +809,37 @@ static void sceneProgram(Image& im)
 }
 
 // ---------------------------------------------------------------------------
+//  scene 5: the toggle, as the start menu shows it
+// ---------------------------------------------------------------------------
+static void sceneToggle(Image& im)
+{
+    wallpaper(im);
+    desktopIcons(im);
+
+    int w = 300, h = 268;
+    int x = 10, y = im.H - 44 - h;
+    windowChrome(im, x, y, w, h, "SWITCH");
+    im.rect(x + 1, y + 32, w - 2, h - 33, pal::BG1);
+    const char* items[] = { "PFOX EDITOR", "HOLYC EDITOR", "PFOX TUTORIAL",
+                            "HOLYC TUTORIAL", "DARK THEME  ON", "TEMPLEOS DESK" };
+    for (int i = 0; i < 6; ++i)
+    {
+        int iy = y + 44 + i * 32;
+        bool last = (i == 5);
+        if (last)
+        {
+            im.roundRect(x + 8, iy - 4, w - 16, 28, 3, 0x2A1A10, pal::AMBER_D);
+            im.rect(x + 8, iy - 4, 3, 28, pal::AMBER);
+        }
+        im.text(x + 20, iy + 4, items[i], last ? pal::AMBER : pal::TEXT);
+    }
+    // the note that makes the requirement explicit
+    im.text(x + 20, y + h - 20, "F12 ANYWHERE", pal::TEXT_D);
+
+    taskbar(im, "");
+}
+
+// ---------------------------------------------------------------------------
 int main(int argc, char** argv)
 {
     const char* dir = argc > 1 ? argv[1] : "build/foxxy";
@@ -799,19 +847,33 @@ int main(int argc, char** argv)
 
     { Image im(1024, 768); sceneDesktop(im);
       std::snprintf(path, sizeof path, "%s/desktop.png", dir);
-      if (!writePng(im, path)) return 1; std::printf("  %s\n", path); }
+      if (!writePng(im, path)) return 1;
+      std::printf("  %s\n", path); }
 
-    { Image im(1024, 768); sceneEditor(im, false);
+    { Image im(1024, 768); sceneEditor(im, false, false);
       std::snprintf(path, sizeof path, "%s/editor.png", dir);
-      if (!writePng(im, path)) return 1; std::printf("  %s\n", path); }
+      if (!writePng(im, path)) return 1;
+      std::printf("  %s\n", path); }
+
+    { Image im(1024, 768); sceneEditor(im, false, true);
+      std::snprintf(path, sizeof path, "%s/editor_holyc.png", dir);
+      if (!writePng(im, path)) return 1;
+      std::printf("  %s\n", path); }
+
+    { Image im(1024, 768); sceneToggle(im);
+      std::snprintf(path, sizeof path, "%s/toggle.png", dir);
+      if (!writePng(im, path)) return 1;
+      std::printf("  %s\n", path); }
 
     { Image im(1024, 768); sceneTutorial(im);
       std::snprintf(path, sizeof path, "%s/tutorial.png", dir);
-      if (!writePng(im, path)) return 1; std::printf("  %s\n", path); }
+      if (!writePng(im, path)) return 1;
+      std::printf("  %s\n", path); }
 
     { Image im(1024, 768); sceneProgram(im);
       std::snprintf(path, sizeof path, "%s/program.png", dir);
-      if (!writePng(im, path)) return 1; std::printf("  %s\n", path); }
+      if (!writePng(im, path)) return 1;
+      std::printf("  %s\n", path); }
 
     return 0;
 }

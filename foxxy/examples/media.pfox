@@ -1,0 +1,10 @@
+# media.pfox -- a player in nine lines, including its own dialog
+createwindow name:player w:640 h:520 title:My Player
+  inside:player image=screen src:frame.png
+    at:0,0 size:640,400
+  inside:player button=next
+    at:20,420 size:120,32
+    text:Next
+    ifclick:custompopup
+      custompopupcontent:name = "Next"
+      custompopupcontent:insidetext = "there is no next one."
