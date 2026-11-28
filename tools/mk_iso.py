@@ -208,11 +208,13 @@ class RedSea:
                              f"with '.' (found {first.name!r})")
         return self.entries(self.boot.root_blk, first.size), first
 
-    def walk(self, root=None):
+    def walk(self, root=None, max_depth=4):
         """{path: entry} using the *parent's* size for each directory."""
         out = {}
 
-        def rec(blk, size, prefix):
+        def rec(blk, size, prefix, depth=0):
+            if depth > max_depth:
+                return
             for e in self.entries(blk, size):
                 if e.name in (".", ".."):
                     continue
@@ -220,7 +222,7 @@ class RedSea:
                 out[path] = e
                 if e.is_dir and e.size:
                     try:
-                        rec(e.blk, e.size, path)
+                        rec(e.blk, e.size, path, depth + 1)
                     except Exception:
                         pass
         if root is None:
@@ -230,7 +232,10 @@ class RedSea:
                     continue
                 out[e.name] = e
                 if e.is_dir and e.size:
-                    rec(e.blk, e.size, e.name)
+                    try:
+                        rec(e.blk, e.size, e.name, 1)
+                    except Exception:
+                        pass
         else:
             rec(root[0], root[1], "")
         return out
@@ -290,9 +295,14 @@ def cmd_report(a):
     runs = fs.free_runs()
     print(f"used data     {used} of {fs.total - fs.data_area} blocks; "
           f"{len(runs)} free runs, largest {max([n for _, n in runs] or [0])}")
-    t = fs.walk()
-    print(f"tree          {len(t)} entries walkable "
-          f"({sum(1 for e in t.values() if not e.is_dir)} files)")
+    if a.tree:
+        t = fs.walk()
+        print(f"tree          {len(t)} entries within 4 levels "
+              f"({sum(1 for e in t.values() if not e.is_dir)} files)")
+    else:
+        print("tree          not walked (use --tree); the block comparison in "
+              "verify is the real check")
+    t = {}
     for pat in a.show or []:
         for path, e in t.items():
             if path.upper().endswith(pat.upper()):
@@ -563,7 +573,8 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     r = sub.add_parser("report"); r.add_argument("iso")
-    r.add_argument("--show", nargs="*", default=[]); r.set_defaults(fn=cmd_report)
+    r.add_argument("--show", nargs="*", default=[])
+    r.add_argument("--tree", action="store_true"); r.set_defaults(fn=cmd_report)
 
     d = sub.add_parser("dump"); d.add_argument("iso")
     d.add_argument("--blk", type=int, default=0)
