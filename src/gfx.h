@@ -253,6 +253,8 @@ struct WinGfx
     HDC dc = nullptr;
     HBRUSH brush = nullptr;
     int w = 0, h = 0;
+    POINT oldOrg{ 0, 0 };
+    int oldStretch = 0;
 
     void attach()
     {
@@ -261,13 +263,20 @@ struct WinGfx
         h  = GetSystemMetrics(SM_CYVIRTUALSCREEN);
         int x = GetSystemMetrics(SM_XVIRTUALSCREEN);
         int y = GetSystemMetrics(SM_YVIRTUALSCREEN);
-        if (x || y) SetWindowOrgEx(dc, x, y, nullptr);
-        SetStretchBltMode(dc, COLORONCOLOR);
+        // remember the DC's state: we are borrowing it, not owning it
+        SetWindowOrgEx(dc, x, y, &oldOrg);
+        oldStretch = SetStretchBltMode(dc, COLORONCOLOR);
     }
     void detach()
     {
         if (brush) { DeleteObject(brush); brush = nullptr; }
-        if (dc) { ReleaseDC(nullptr, dc); dc = nullptr; }
+        if (dc)
+        {
+            SetStretchBltMode(dc, oldStretch);
+            SetWindowOrgEx(dc, oldOrg.x, oldOrg.y, nullptr);
+            ReleaseDC(nullptr, dc);
+            dc = nullptr;
+        }
     }
     int width()  const { return w; }
     int height() const { return h; }
