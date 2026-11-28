@@ -215,6 +215,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--inc", default=os.path.join(HERE, "mbr_blob.h"))
     ap.add_argument("--img", default="kic8462852-boot.img")
+    ap.add_argument("--bin", default=None, help="also keep the raw 512-byte sector")
     a = ap.parse_args()
 
     tmp = tempfile.mkdtemp()
@@ -222,6 +223,8 @@ def main():
     run_as(os.path.join(HERE, "boot.asm"), out, tmp)
     blob = open(out, "rb").read()
     check_sector(blob)
+    if a.bin:
+        open(a.bin, "wb").write(blob)
     emit_header(blob, a.inc)
     print("boot sector: 512 bytes, crc %08x -> %s" % (zlib.crc32(blob), a.inc))
     build_image(blob, a.img)

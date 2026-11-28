@@ -36,15 +36,21 @@ jobs:
           mkdir -p build
           # mkmbr.py drives as/ld; nasm is installed above for anyone who wants
           # to reassemble boot.asm by hand, but the build does not depend on it
-          python3 src/boot/mkmbr.py --inc build/mbr_blob.h --img build/kic8462852-boot.img
-          # prove the sector is a sector: 512 bytes, signature at 510, empty
-          # partition table, and 16-bit code that decodes at 0x7C00
+          python3 src/boot/mkmbr.py --inc build/mbr_blob.h \
+            --img build/kic8462852-boot.img --bin build/boot.bin
+          # the *sector* must be 512 bytes with the signature at 510 and an
+          # empty partition table area; the *image* keeps its protective MBR
+          # entry, which is checked separately below
           python3 - <<'PY'
-          d = open("build/kic8462852-boot.img","rb").read(512)
-          assert len(d) == 512, len(d)
-          assert d[510:] == b"\x55\xaa", d[510:]
-          assert not any(d[440:510]), "partition table area not zero"
-          print("boot sector ok: 512 bytes, 0x55AA at 510, table area clean")
+          s = open("build/boot.bin","rb").read()
+          assert len(s) == 512, len(s)
+          assert s[510:] == b"\x55\xaa", s[510:]
+          assert not any(s[440:510]), "sector: partition table area not zero"
+          img = open("build/kic8462852-boot.img","rb").read(4096)
+          assert img[512:520] == b"EFI PART", "image: no GPT header at LBA 1"
+          assert img[446+4] == 0xEE, "image: no protective MBR entry"
+          print("sector ok: 512 bytes, 0x55AA at 510, table empty")
+          print("image  ok: protective MBR 0xEE, GPT header at LBA 1")
           PY
           objdump -D -b binary -m i8086 --adjust-vma=0x7C00 build/kic8462852-boot.img \
             | head -40 > build/boot_disassembly.txt
@@ -110,6 +116,7 @@ jobs:
             build/KIC8462852DX.exe
             build/kic8462852-boot.img
             build/mbr_blob.h
+            build/boot.bin
             build/boot_disassembly.txt
             build/audit-dx.txt
             build/SHA256SUMS.txt
