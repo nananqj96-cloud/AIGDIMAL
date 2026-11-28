@@ -37,7 +37,7 @@ jobs:
             -Wl,--subsystem,windows \
             src/kic8462852.cpp kic.res \
             -o build/KIC8462852.exe \
-            -lgdi32 -luser32 -lwinmm
+            -lgdi32 -luser32 -lwinmm -lmsimg32
           ls -l build/KIC8462852.exe
 
       - name: verify binary
