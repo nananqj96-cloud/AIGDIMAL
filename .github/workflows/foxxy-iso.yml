@@ -78,18 +78,26 @@ jobs:
 
       - name: does it boot
         run: |
+          set +e
           sudo apt-get -qq update
-          sudo apt-get -qq install -y qemu-system-x86
-          # boot our ISO and the stock distro CD the same way, and compare the
-          # screens.  TempleOS needs a 64-bit CPU and does not need KVM.
-          shot () {
-            ( sleep "$2"; echo "screendump $3"; sleep 3; echo quit ) | \
-              timeout "$2" qemu-system-x86_64 -cdrom "$1" -m 512 -smp 1 \
-              -display none -boot d -no-reboot -monitor stdio >/dev/null 2>&1 || true
-            [ -s "$3" ] && echo "screendump $3: $(stat -c%s "$3") bytes" || echo "no screendump"
+          sudo apt-get -qq install -y qemu-system-x86 socat
+          # Boot an image, wait, film the screen through the monitor socket.
+          shot () {   # $1 iso  $2 seconds  $3 out.ppm  $4 log
+            rm -f /tmp/mon.sock "$3"
+            timeout 150 qemu-system-x86_64 \
+              -m 512 -smp 1 -cdrom "$1" -boot d -display none -no-reboot \
+              -monitor unix:/tmp/mon.sock,server,nowait \
+              -D "$4" >/dev/null 2>>"$4" &
+            QPID=$!
+            for i in $(seq 1 40); do [ -S /tmp/mon.sock ] && break; sleep 0.5; done
+            sleep "$2"
+            printf 'screendump %s\n' "$3" | socat - UNIX-CONNECT:/tmp/mon.sock >/dev/null 2>&1
+            sleep 4
+            kill $QPID 2>/dev/null; wait $QPID 2>/dev/null
           }
-          shot cd/TOS_Distro.ISO 75 /tmp/distro.ppm
-          shot foxxyOS.iso 75 /tmp/foxxy.ppm
+          shot cd/TOS_Distro.ISO 45 /tmp/distro.ppm /tmp/distro.log
+          shot foxxyOS.iso     45 /tmp/foxxy.ppm  /tmp/foxxy.log
+          ls -l /tmp/*.ppm /tmp/*.log 2>/dev/null
           python3 - <<'PY2'
           import pathlib, collections
           def stats(path):
@@ -97,29 +105,32 @@ jobs:
               if not p.exists() or p.stat().st_size < 100:
                   return None
               b = p.read_bytes()
-              # PPM: P6 <w> <h> <max>\n then RGB
-              parts = b.split(b"\n", 3)
-              hdr = b.split()
-              w, h = int(hdr[1]), int(hdr[2])
-              body = parts[3] if len(parts) > 3 else b""
+              hdr = b.split(maxsplit=4)
+              w, h, mx = int(hdr[1]), int(hdr[2]), hdr[3]
+              body = b[len(b"P6 ") + len(hdr[1]) + len(hdr[2]) + len(mx) + 4:]
               px = collections.Counter()
-              for i in range(0, min(len(body), 60000 * 3), 3):
+              for i in range(0, min(len(body), 400000 * 3), 3):
                   px[body[i:i+3]] += 1
-              top = px.most_common(6)
-              return w, h, len(px), top
+              return w, h, len(px), px.most_common(3)
           for name in ("distro", "foxxy"):
               st = stats(f"/tmp/{name}.ppm")
               if not st:
-                  print(f"::notice title=boot-{name}::NO SCREENSHOT")
-                  continue
-              w, h, ncol, top = st
-              print(f"::notice title=boot-{name}::{w}x{h}, {ncol} distinct colours, "
-                    f"top {top[:4]}")
+                  print(f"::notice title=boot-{name}::no screendump")
+              else:
+                  w, h, n, top = st
+                  print(f"::notice title=boot-{name}::{w}x{h}, {n} colours, top {top}")
+          for name in ("distro", "foxxy"):
+              log = pathlib.Path(f"/tmp/{name}.log")
+              if log.exists():
+                  t = " ".join(log.read_text().split())[-700:]
+                  print(f"::notice title=qemu-{name}::{t or 'no output'}")
           d = pathlib.Path("/tmp/distro.ppm"); f = pathlib.Path("/tmp/foxxy.ppm")
           if d.exists() and f.exists() and d.read_bytes() == f.read_bytes():
-              print("::warning title=boot::the two screens are identical")
+              print("::warning title=boot::identical screens")
+          elif d.exists() and f.exists():
+              print("::notice title=boot::the two screens differ, as they should")
           PY2
-          cp /tmp/foxxy.ppm foxxyOS-boot.ppm 2>/dev/null || true
+          [ -s /tmp/foxxy.ppm ] && cp /tmp/foxxy.ppm foxxyOS-boot.ppm
 
       - name: publish
         run: |
