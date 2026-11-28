@@ -47,27 +47,60 @@ BOOT_SIZE = 512
 
 
 class Boot:
-    """CRedSeaBoot, 512 bytes."""
+    """CRedSeaBoot.
+
+        U8 jump_and_nop[3]; U8 signature; U8 reserved[4];
+        I64 drv_offset, sects, root_blk, bitmap_sects, unique_id;
+        U8 code[...]; U16 0xAA55
+
+    The five I64s sit at 8..47 -- after reserved[4], which is easy to miss.
+    Everything else is kept byte for byte: the code that makes the CD boot is
+    not ours to regenerate, only the numbers it reads.
+    """
+
+    RAW_AT = 8
 
     def __init__(self, raw):
         self.raw = bytearray(raw[:BOOT_SIZE].ljust(BOOT_SIZE, b"\0"))
         self.drv_offset, self.sects, self.root_blk, self.bitmap_sects, \
-            self.unique_id = struct.unpack_from("<5q", self.raw, 4)
-        self.code = bytes(self.raw[44:44 + 462])
+            self.unique_id = struct.unpack_from("<5q", self.raw, self.RAW_AT)
+        # The struct is 517 bytes padded to 520 under TempleOS, so where the
+        # trailing 0xAA55 lands is a padding question.  The distro image settles
+        # it: 0xAA55 is at 506.  510 is accepted as well, never hard-coded.
+        if self.raw[506:508] == b"\x55\xaa":
+            self.sig2_at = 506
+        elif self.raw[510:512] == b"\x55\xaa":
+            self.sig2_at = 510
+        else:
+            self.sig2_at = 506
         self.signature = self.raw[3]
-        self.signature2 = struct.unpack_from("<H", self.raw, 506)[0]
+        self.signature2 = struct.unpack_from("<H", self.raw, self.sig2_at)[0]
+
+    @property
+    def ok(self):
+        return self.signature == REDSEA_SIG and self.signature2 == 0xAA55
+
+    @classmethod
+    def blank(cls, drv_offset=88):
+        """A boot block for tests: the right signature, no boot code.
+
+        Real images never use this -- they inherit the distro's boot block.
+        """
+        raw = bytearray(BOOT_SIZE)
+        raw[3] = REDSEA_SIG
+        struct.pack_into("<H", raw, 506, 0xAA55)
+        return cls(raw)
 
     def tup(self):
         return (self.drv_offset, self.sects, self.root_blk,
                 self.bitmap_sects, self.unique_id)
 
     def tobytes(self):
-        raw = bytearray(BOOT_SIZE)
-        raw[0:3] = self.raw[0:3]
+        """Only the numbers change; every other byte is carried over."""
+        raw = bytearray(self.raw)
         raw[3] = REDSEA_SIG
-        struct.pack_into("<5q", raw, 4, *self.tup())
-        raw[44:44 + 462] = self.code
-        struct.pack_into("<H", raw, 506, 0xAA55)
+        struct.pack_into("<5q", raw, self.RAW_AT, *self.tup())
+        raw[self.sig2_at:self.sig2_at + 2] = b"\x55\xaa"
         return bytes(raw)
 
 
@@ -140,17 +173,15 @@ class RedSea:
         block arithmetic is self-consistent.
         """
         cands = []
-        for off in range(0, 256 * BLK, BLK):
+        for off in range(0, min(len(self.img), 8 << 20), BLK):
             b = self.img[off:off + BOOT_SIZE]
             if len(b) < BOOT_SIZE or b[3] != REDSEA_SIG:
                 continue
-            if struct.unpack_from("<H", b, 506)[0] != 0xAA55:
-                continue
             bo = Boot(b)
-            if bo.drv_offset == off // BLK:
+            if bo.ok and bo.drv_offset == off // BLK:
                 cands.append(bo)
         if not cands:
-            raise SystemExit("no RedSea boot block in the first 128 KiB")
+            raise SystemExit("no RedSea boot block in the first 8 MiB")
         self.boot = cands[0]
         bo = self.boot
         # data starts after the boot block and the bitmap.  bitmap_sects
@@ -484,8 +515,7 @@ def cmd_check(args):
 
 def cmd_selftest(args):
     """Build a filesystem from a made-up tree and read it straight back."""
-    fake = Boot(bytes(512))
-    fake.drv_offset = 88
+    fake = Boot.blank()
     entries = {"README": b"hello redsea\n" * 100,
                "HOME": None, "HOME/ONE.HC": b"U0 One(){}\n" * 300,
                "HOME/SUB": None, "HOME/SUB/X.TXT": b"x" * 4000,
