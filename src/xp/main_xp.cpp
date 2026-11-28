@@ -15,9 +15,14 @@
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmd, int)
 {
     bool restore = cmd && (strstr(cmd, "-restore") != nullptr);
-    if (restore) return appMain(hInst, true);
+    bool diag    = cmd && (strstr(cmd, "-diag") != nullptr);
+    if (diag) return appMain(hInst, APP_DIAG);
+    if (restore) return appMain(hInst, APP_RESTORE);
 
     g_bugcheck = xpBugcheck;
-    offerDiskCopy();
-    return appMain(hInst, false);
+    // one dialog before the gate, not two: the copy offer explains what it is
+    // for, and only if the user says to go ahead do we reach the elevation
+    // check. the other order asked for a 4 GiB copy and then refused to run.
+    if (!offerDiskCopy()) return 0;
+    return appMain(hInst, APP_RUN);
 }

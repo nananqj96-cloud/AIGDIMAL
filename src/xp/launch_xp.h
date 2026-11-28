@@ -38,7 +38,7 @@ static bool offerDiskCopy()
     (void)0;
     int r = MessageBoxW(nullptr, q, L"KIC 8462852 DX (XP) - disk copy",
                         MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_TOPMOST);
-    if (r != IDYES) return true;
+    if (r != IDYES) return true;   // declined the copy, not the run
 
     wchar_t out[64];
     wsprintfW(out, L"%c:\\kic8462852_disk_backup.raw", letter);

@@ -47,14 +47,20 @@ static void dpiAware()
 
 // the manifest cannot be honoured before Vista, so say it out loud there
 //
-// The old version of this function ended with `if (!elevated) elevated = true`,
-// i.e. it always returned true. That is why a non-admin XP run got as far as the
-// disk write and then failed with a disk error code instead of being told what
-// was actually wrong.
+// Two bugs lived here. The first version ended with
+// `if (!elevated) elevated = true`, i.e. it always returned true, so a
+// non-admin XP run reached the disk write and blamed the disk. The fix for that
+// built the Administrators SID by hand -- in twelve bytes, with only one
+// sub-authority -- so it matched no group on any machine and the check then
+// always said "not elevated", on every account including Administrator.
+//
+// The SID is now built by the API that builds SIDs. S-1-5-32-544 is
+// revision 1, two sub-authorities (32 and 544), NT authority 5, which is
+// sixteen bytes; writing that by hand is exactly the kind of thing that looks
+// right and is not.
 static bool isAdmin()
 {
-    // Vista+: the token carries its own elevation flag. This is also the check
-    // that matters when the process is elevated by the manifest.
+    // Vista+: the token carries its own elevation flag.
     HANDLE tok = nullptr;
     if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok))
     {
@@ -71,18 +77,33 @@ static bool isAdmin()
         CloseHandle(tok);
     }
 
-    // XP/2000: no TokenElevation. Ask the token whether it is in the builtin
-    // Administrators group (S-1-5-32-544), which is exactly the test the io
-    // manager applies before it allows a raw sector write.
-    BYTE adm[12] = { 1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0 };
-    PSID sid = (PSID)adm;
-    BOOL member = FALSE;
-    if (CheckTokenMembership(nullptr, sid, &member)) return member != FALSE;
+    // XP/2000, and the real test the io manager applies before it allows a raw
+    // sector write: is the process token in the builtin Administrators group?
+    SID_IDENTIFIER_AUTHORITY nt = { { 0, 0, 0, 0, 0, 5 } };
+    PSID admins = nullptr;
+    if (!AllocateAndInitializeSid(&nt, 2,
+                                  SECURITY_BUILTIN_DOMAIN_RID,
+                                  DOMAIN_ALIAS_RID_ADMINS,
+                                  0, 0, 0, 0, 0, 0, &admins))
+        return false;                                  // cannot tell -> say so
 
-    // if CheckTokenMembership is refused for any reason, walk the token's
-    // groups and compare the SID by hand rather than guessing
+    BOOL member = FALSE;
+    BOOL ok = CheckTokenMembership(nullptr, admins, &member);
+    FreeSid(admins);
+    if (ok) return member != FALSE;
+
+    // CheckTokenMembership refused: walk the token's groups and compare the
+    // SID by hand rather than guessing either way.
     HANDLE t2 = nullptr;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t2)) return false;
+
+    SID_IDENTIFIER_AUTHORITY nt2 = { { 0, 0, 0, 0, 0, 5 } };
+    PSID want = nullptr;
+    if (!AllocateAndInitializeSid(&nt2, 2, SECURITY_BUILTIN_DOMAIN_RID,
+                                  DOMAIN_ALIAS_RID_ADMINS,
+                                  0, 0, 0, 0, 0, 0, &want))
+    { CloseHandle(t2); return false; }
+
     DWORD n = 0;
     GetTokenInformation(t2, TokenGroups, nullptr, 0, &n);
     std::vector<BYTE> g(n ? n : 1);
@@ -91,8 +112,9 @@ static bool isAdmin()
     {
         auto* tg = (TOKEN_GROUPS*)g.data();
         for (DWORD i = 0; i < tg->GroupCount && !found; ++i)
-            found = EqualSid(tg->Groups[i].Sid, sid) != FALSE;
+            found = EqualSid(tg->Groups[i].Sid, want) != FALSE;
     }
+    FreeSid(want);
     CloseHandle(t2);
     return found;
 }
@@ -334,9 +356,20 @@ static void reportFailure(const wchar_t* why, DWORD err)
 // ---------------------------------------------------------------------------
 //  entry
 // ---------------------------------------------------------------------------
-static int appMain(HINSTANCE hInst, bool restoreOnly)
+enum AppMode { APP_RUN = 0, APP_RESTORE = 1, APP_DIAG = 2 };
+
+static int appMain(HINSTANCE hInst, int mode)
 {
-    if (restoreOnly)
+    if (mode == APP_DIAG)                    // -diag: report, change nothing
+    {
+        wchar_t rep[2048] = {};
+        mbrDiagnose(rep, 2048);
+        MessageBoxW(nullptr, rep, L"KIC 8462852 DX - diagnostic",
+                    MB_OK | MB_ICONINFORMATION | MB_TOPMOST);
+        return 0;
+    }
+
+    if (mode == APP_RESTORE)
     {
         bool ok = mbrRestore();
         MessageBoxW(nullptr, ok ? L"the stashed MBR is back at LBA 0."
@@ -350,23 +383,24 @@ static int appMain(HINSTANCE hInst, bool restoreOnly)
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
 
     // Vista and later elevate through the manifest before this line. XP cannot,
-    // so the disk write would fail with error 5 halfway through the flow; say
-    // so here, before the gate, instead of letting it look like a payload bug.
+    // so the check happens here -- but the check has been wrong twice now, so it
+    // offers to carry on instead of refusing. A denied write is reported by the
+    // dialog that knows which step failed.
     if (!isAdmin())
     {
-        MessageBoxW(nullptr,
-                    L"not elevated.\n\n"
-                    L"on windows xp the manifest cannot ask for admin, so this "
-                    L"has to be started from an administrator account.\n\n"
-                    L"log in as a user in the administrators group and start "
-                    L"the exe normally.\n\n"
-                    L"note: right-clicking and choosing run as... on xp does "
-                    L"not always help -- the raw sector write is gated on the "
-                    L"account the process was started from, not on the token "
-                    L"it is wearing.\n\n"
-                    L"nothing was checked, written or drawn.",
-                    L"KIC 8462852 DX", MB_OK | MB_ICONERROR | MB_TOPMOST);
-        return 0;
+        wchar_t q[900];
+        wsprintfW(q,
+                  L"not running as an administrator.   [%s]\n\n"
+                  L"raw sector writes need an administrator token. this process "
+                  L"does not have one.\n\n"
+                  L"if you are logged in as Administrator and still see this, the "
+                  L"check is wrong and you should carry on -- the disk write will "
+                  L"either work or tell you exactly what refused it.\n\n"
+                  L"try the disk write anyway?",
+                  KIC_BUILD_ID);
+        if (MessageBoxW(nullptr, q, L"KIC 8462852 DX",
+                        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON1 | MB_TOPMOST) != IDYES)
+            return 0;                                  // nothing checked, written or drawn
     }
 
     // ---- 2. the machine check

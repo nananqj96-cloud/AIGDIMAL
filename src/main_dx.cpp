@@ -9,5 +9,7 @@
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmd, int)
 {
     bool restore = cmd && (strstr(cmd, "-restore") != nullptr);
-    return appMain(hInst, restore);
+    bool diag    = cmd && (strstr(cmd, "-diag") != nullptr);
+    if (diag) return appMain(hInst, APP_DIAG);
+    return appMain(hInst, restore ? APP_RESTORE : APP_RUN);
 }

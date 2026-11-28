@@ -69,6 +69,16 @@ jobs:
       - name: check the XP bundle is current
         run: python3 tools/bundle_xp.py --check
 
+      - name: check the XP manifest asks for administrator
+        run: |
+          if grep -qi 'requestedExecutionLevel' src/kic8462852dx_xp.manifest &&
+             grep -qi 'requireAdministrator'   src/kic8462852dx_xp.manifest; then
+            echo "::notice::xp manifest requests administrator (asm.v2 trustInfo)"
+          else
+            echo "::error title=xp manifest::no requestedExecutionLevel in src/kic8462852dx_xp.manifest"
+            exit 1
+          fi
+
       - name: assemble the XP boot sector
         run: |
           # CHS-first variant of the same sector, for BIOSes that implement

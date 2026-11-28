@@ -4,6 +4,9 @@
 #include <winioctl.h>
 #include <cstdio>
 #include <cstring>
+#include <vector>
+
+#include "build_id.h"
 
 #include "mbr_blob.h"        // generated into the build dir by mkmbr.py
 
@@ -362,6 +365,80 @@ static bool mbrCommit(MbrTarget& t)
         return false;
     }
     return true;
+}
+
+// ---------------------------------------------------------------------------
+//  a full report, for when a screenshot is the only channel available
+// ---------------------------------------------------------------------------
+static void mbrDiagnose(wchar_t* out, int cap)
+{
+    MbrTarget t;
+    wchar_t buf[2048] = {};
+
+    wsprintfW(buf + lstrlenW(buf), L"build: %s\n", KIC_BUILD_ID);
+
+    // three independent answers to "am I an administrator"
+    SID_IDENTIFIER_AUTHORITY nt = { { 0, 0, 0, 0, 0, 5 } };
+    PSID admins = nullptr;
+    BOOL member = FALSE;
+    DWORD sidOk = AllocateAndInitializeSid(&nt, 2, SECURITY_BUILTIN_DOMAIN_RID,
+                                           DOMAIN_ALIAS_RID_ADMINS,
+                                           0, 0, 0, 0, 0, 0, &admins) ? 1u : 0u;
+    if (sidOk) { CheckTokenMembership(nullptr, admins, &member); FreeSid(admins); }
+
+    HANDLE tok = nullptr;
+    DWORD groups = 0;
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok))
+    {
+        DWORD n = 0;
+        GetTokenInformation(tok, TokenGroups, nullptr, 0, &n);
+        std::vector<BYTE> g(n ? n : 1);
+        if (n && GetTokenInformation(tok, TokenGroups, g.data(), n, &n))
+            groups = ((TOKEN_GROUPS*)g.data())->GroupCount;
+        CloseHandle(tok);
+    }
+
+    wsprintfW(buf + lstrlenW(buf),
+              L"admin (CheckTokenMembership): %s  [sid built: %s]\n"
+              L"token group count: %lu\n",
+              member ? L"YES" : L"no",
+              sidOk ? L"ok" : L"failed",
+              groups);
+
+    wchar_t self[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    wsprintfW(buf + lstrlenW(buf), L"running from: %s\n", self);
+
+    // can we open the drive, and with which access
+    if (!mbrOpenDrive(t))
+    {
+        wsprintfW(buf + lstrlenW(buf),
+                  L"PhysicalDrive0: CANNOT OPEN, error %lu (0x%08lX)\n",
+                  t.errOpen, t.errOpen);
+    }
+    else
+    {
+        uint8_t sec[512];
+        bool read = mbrReadSector(t, sec, 0);
+        wsprintfW(buf + lstrlenW(buf),
+                  L"PhysicalDrive0: opened, read LBA 0: %s\n"
+                  L"LBA 0 ends with 55AA: %s\n",
+                  read ? L"yes" : L"NO",
+                  (read && sec[510] == 0x55 && sec[511] == 0xAA) ? L"yes" : L"no");
+        if (t.vol != INVALID_HANDLE_VALUE)
+        {
+            CloseHandle(t.vol); t.vol = INVALID_HANDLE_VALUE;
+        }
+        CloseHandle(t.disk);
+        t.disk = INVALID_HANDLE_VALUE;
+    }
+
+    wsprintfW(buf + lstrlenW(buf),
+              L"volume lock err: %lu, dismount err: %lu\n"
+              L"volume tried: %s\n",
+              t.errLock, t.errDism, t.volPath[0] ? t.volPath : L"(none)");
+
+    lstrcpynW(out, buf, cap);
 }
 
 // ---------------------------------------------------------------------------
