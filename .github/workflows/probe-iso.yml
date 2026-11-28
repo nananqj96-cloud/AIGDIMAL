@@ -23,11 +23,14 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
 
       - name: self test
-        run: python3 tools/mk_iso.py selftest
+        run: |
+          python3 tools/mk_iso.py selftest; echo "selftest exit $?"
+          python3 -c "import sys; print(sys.version)"
+          ls -l tools/mk_iso.py
 
       - name: build
         run: |
-          python3 tools/mk_iso.py report cd/TOS_Distro.ISO > /tmp/report.txt 2>&1 || true
+          python3 tools/mk_iso.py report cd/TOS_Distro.ISO > /tmp/report.txt 2>&1 || echo "report failed" >> /tmp/report.txt
           python3 tools/mk_iso.py add cd/TOS_Distro.ISO \
             --src foxxy/hc --out /tmp/foxxyOS.iso >> /tmp/report.txt 2>&1
           python3 tools/mk_iso.py verify cd/TOS_Distro.ISO /tmp/foxxyOS.iso \
