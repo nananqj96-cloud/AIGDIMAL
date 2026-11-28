@@ -410,6 +410,7 @@ def cmd_add(a):
     out = pathlib.Path(a.out)
     out.write_bytes(bytes(fs.img))
     print(f"wrote {out}: {len(fs.img)} bytes ({len(fs.img)//DVD} x 2048)")
+    print(f"  sha256 {hashlib.sha256(bytes(fs.img)).hexdigest()}")
     print(f"  root          block {root_at}, {want_root} blocks, "
           f"{2 + len(keep) + len(files)} entries")
     for n in sorted(files):

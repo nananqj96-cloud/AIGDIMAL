@@ -55,7 +55,8 @@ jobs:
           lines = [l for l in txt.splitlines() if l.strip()]
           # GitHub keeps the *first* annotations a step emits, so the end of
           # the output -- where a failure explains itself -- goes first.
-          keep = lines[-14:] + (["..."] if len(lines) > 20 else []) + lines[:5]
+          head = [l for l in lines if l.startswith(("wrote", "  sha256", "  root", "  0", "kept", "used blocks", "added", "boot path", "iso shell", "verify"))]
+          keep = (["-- diagnostics"] + lines[-12:]) if not head else (head + ["-- diagnostics"] + lines[-6:])
           for i, l in enumerate(keep):
               print(f"::notice title=r{i:02d}::{' '.join(l.split())[:880]}")
           PY
