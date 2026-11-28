@@ -164,6 +164,33 @@ static const uint32_t* mangle(G& g, P& rng, const Clock& c,
 }
 
 // ===========================================================================
+//  SMEAR -- the four-way edge drag from salinewin's profect()/shader4()
+//
+//  BitBlt the whole screen onto itself four times, offset by a few dozen pixels
+//  in each direction. Each pass drags the far edge across the frame, so the
+//  desktop smears into itself instead of sitting there being recognisable.
+//  This is the cheapest way to make a desktop stop looking like a desktop, and
+//  it is why their scenes read as damage rather than as a filter.
+// ===========================================================================
+template <class G>
+static void smear(G& g, int amount)
+{
+    int W = g.width(), H = g.height();
+    if (amount <= 0) return;
+    if (amount > W / 3) amount = W / 3;
+    if (amount > H / 3) amount = H / 3;
+
+    // Blit the overlapping part only, in each direction. The edge band that is
+    // left over keeps whatever was already there, which is what a real BitBlt
+    // of an out-of-range source does -- the earlier version read past the edge
+    // and painted the screen black.
+    g.blit(amount, 0, W - amount, H, 0, 0, ROP_COPY);        // dragged right
+    g.blit(0, 0, W - amount, H, amount, 0, ROP_COPY);        // dragged left
+    g.blit(0, amount, W, H - amount, 0, 0, ROP_COPY);        // dragged down
+    g.blit(0, 0, W, H - amount, 0, amount, ROP_COPY);        // dragged up
+}
+
+// ===========================================================================
 //  RAINBOW -- the one effect the user asked for by name, shared by all seven
 //
 //  Desktop luminance becomes the position along a hue wheel, and the wheel
@@ -232,6 +259,9 @@ static void moveDrift(G& g, P& rng, const Clock& c, const uint32_t* base)
     int slide = (int)(6.0f * (float)c.beat) + (int)(42.0f * c.kick)
               + (int)(18.0f * sinf(6.2831853f * c.barPhase));
     int vert  = (int)(24.0f * sinf(6.2831853f * c.movePhase * 2.0f));
+
+    // damage the desktop before doing anything subtle to it
+    smear(g, 24 + (int)(60.0f * c.kick) + (int)(c.bar * 12) + (int)(c.beat * 3));
 
     // a diagonal band of the desktop is copied over itself, wrapped
     for (int y = 0; y < H; ++y)
@@ -358,6 +388,10 @@ static void moveMoire(G& g, P& rng, const Clock& c, Ball& ball, const uint32_t* 
     // hue wash over the xor structure, rotating per bar
     rainbowPass(g, buf, base, (float)c.bar * 0.33f + (float)c.beat * 0.02f, 0.75f, 1);
     g.dib(0, 0, W, H, buf, W, H);
+
+    // the screen is shifted in a different direction every beat, so the
+    // structure crawls over a desktop that is itself out of place
+    smear(g, 30 + (int)(50.0f * c.kick) + (int)(c.bar * 8));
 
     // the ball teleports on every beat and drags a rainbow trail
     if (c.onBeat)

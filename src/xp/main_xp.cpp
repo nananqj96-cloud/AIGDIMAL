@@ -10,6 +10,7 @@
 //              sector already in place
 
 #include "launch_xp.h"
+#include "build_id.h"
 
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmd, int)
 {

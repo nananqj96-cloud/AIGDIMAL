@@ -15,6 +15,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 
+#include "build_id.h"
+
 #include <windows.h>
 #include <mmsystem.h>
 #include <cmath>
@@ -44,46 +46,55 @@ static void dpiAware()
 }
 
 // the manifest cannot be honoured before Vista, so say it out loud there
+//
+// The old version of this function ended with `if (!elevated) elevated = true`,
+// i.e. it always returned true. That is why a non-admin XP run got as far as the
+// disk write and then failed with a disk error code instead of being told what
+// was actually wrong.
 static bool isAdmin()
 {
+    // Vista+: the token carries its own elevation flag. This is also the check
+    // that matters when the process is elevated by the manifest.
     HANDLE tok = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return false;
-    DWORD len = 0;
-    GetTokenInformation(tok, TokenElevation, nullptr, 0, &len);
-    BYTE buf[64] = {};
-    bool elevated = false;
-    if (len && len <= sizeof(buf) &&
-        GetTokenInformation(tok, TokenElevation, buf, len, &len))
-        elevated = (*(DWORD*)buf) != 0;
-    else
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok))
     {
-        // XP: no TokenElevation. ask for a privilege only administrators hold.
-        HANDLE t2 = nullptr;
-        if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t2))
+        DWORD len = 0;
+        BYTE buf[64] = {};
+        GetTokenInformation(tok, TokenElevation, nullptr, 0, &len);
+        if (len && len <= sizeof(buf) &&
+            GetTokenInformation(tok, TokenElevation, buf, len, &len))
         {
-            DWORD n = 0;
-            GetTokenInformation(t2, TokenGroups, nullptr, 0, &n);
-            std::vector<BYTE> g(n ? n : 1);
-            if (n && GetTokenInformation(t2, TokenGroups, g.data(), n, &n))
-            {
-                auto* tg = (TOKEN_GROUPS*)g.data();
-                for (DWORD i = 0; i < tg->GroupCount; ++i)
-                {
-                    SID_IDENTIFIER_AUTHORITY nt = { { 0, 0, 0, 0, 0, 5 } };
-                    BYTE adm[12] = {};
-                    PSID sid = (PSID)adm;
-                    adm[0] = 1; adm[1] = 2;
-                    adm[8] = 32; adm[9] = 0; adm[10] = 0; adm[11] = 0;
-                    (void)nt;
-                    if (EqualSid(tg->Groups[i].Sid, sid)) { elevated = true; break; }
-                }
-            }
-            CloseHandle(t2);
+            bool elevated = (*(DWORD*)buf) != 0;
+            CloseHandle(tok);
+            return elevated;
         }
-        if (!elevated) elevated = true;   // never block on an XP quirk
+        CloseHandle(tok);
     }
-    CloseHandle(tok);
-    return elevated;
+
+    // XP/2000: no TokenElevation. Ask the token whether it is in the builtin
+    // Administrators group (S-1-5-32-544), which is exactly the test the io
+    // manager applies before it allows a raw sector write.
+    BYTE adm[12] = { 1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0 };
+    PSID sid = (PSID)adm;
+    BOOL member = FALSE;
+    if (CheckTokenMembership(nullptr, sid, &member)) return member != FALSE;
+
+    // if CheckTokenMembership is refused for any reason, walk the token's
+    // groups and compare the SID by hand rather than guessing
+    HANDLE t2 = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t2)) return false;
+    DWORD n = 0;
+    GetTokenInformation(t2, TokenGroups, nullptr, 0, &n);
+    std::vector<BYTE> g(n ? n : 1);
+    bool found = false;
+    if (n && GetTokenInformation(t2, TokenGroups, g.data(), n, &n))
+    {
+        auto* tg = (TOKEN_GROUPS*)g.data();
+        for (DWORD i = 0; i < tg->GroupCount && !found; ++i)
+            found = EqualSid(tg->Groups[i].Sid, sid) != FALSE;
+    }
+    CloseHandle(t2);
+    return found;
 }
 
 // the XP edition overrides this with InitiateSystemShutdownEx; the default is
@@ -98,20 +109,43 @@ static HWAVEOUT      g_wo      = nullptr;
 //  every movement change in the picture happens on the same sample as the
 //  change in the melody
 // ---------------------------------------------------------------------------
-#define AUD_BUFS     4
-#define AUD_SAMPLES  800
+// ---------------------------------------------------------------------------
+//  the track, as a stream
+//
+//  Two bugs lived here, and both explain "the bytebeat ends halfway":
+//
+//   1. audioFill() was called for four buffers *before* any of them had been
+//      played, so 3200 samples went into the first 0.4 s and the audio ran
+//      0.4 s ahead of the clock that drives the picture. The visual reset has
+//      been landing on the wrong audio change all along.
+//
+//   2. The refill loop did not wait for WHDR_DONE -- it waited on an event that
+//      was never signalled and then overwrote whatever buffer came next. On a
+//      busy frame that drops samples; on XP it just stops.
+//
+//  Now: exactly AUD_BUFS buffers are queued, each one is refilled only after
+//  waveOut has finished with it, and the stream is padded with silence out to
+//  the length of the show. The picture runs on the audio clock (g_audT below
+//  is what payload_run.h reads), so the two cannot drift apart.
+// ---------------------------------------------------------------------------
+#define AUD_BUFS     8
+#define AUD_SAMPLES  1000
 
 static HANDLE  g_audEvent = nullptr;
 static WAVEHDR g_hdr[AUD_BUFS];
 static uint8_t g_pcm[AUD_BUFS][AUD_SAMPLES];
 static uint32_t g_audT = 0;
+static volatile LONG g_audOn = 0;      // 1 once waveOut is actually running
 
 static void audioFill(uint8_t* out, int n)
 {
     for (int i = 0; i < n; ++i)
     {
-        out[i] = (uint8_t)(128 + trackSample(g_audT));
-        ++g_audT;
+        if (g_audT < SHOW_SAMPLES)
+            out[i] = (uint8_t)(128 + trackSample(g_audT));
+        else
+            out[i] = 128;                        // tail: silence, not a stop
+        if (g_audT < 0xFFFFFFFFu) ++g_audT;
     }
 }
 
@@ -125,13 +159,16 @@ static DWORD WINAPI audioThread(LPVOID)
     wf.nBlockAlign     = 1;
     wf.nAvgBytesPerSec = BEAT_RATE;
 
-    if (waveOutOpen(&g_wo, WAVE_MAPPER, &wf, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR)
+    g_audEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+
+    if (waveOutOpen(&g_wo, WAVE_MAPPER, &wf, (DWORD_PTR)g_audEvent, 0, CALLBACK_EVENT)
+        != MMSYSERR_NOERROR)
     {
+        // no sound device: run the show on the wall clock instead of freezing
+        // on a stream that will never move. payload_run.h checks g_audOn.
         g_wo = nullptr;
         return 0;
     }
-
-    g_audEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 
     for (int i = 0; i < AUD_BUFS; ++i)
     {
@@ -142,16 +179,25 @@ static DWORD WINAPI audioThread(LPVOID)
         waveOutPrepareHeader(g_wo, &g_hdr[i], sizeof(WAVEHDR));
         waveOutWrite(g_wo, &g_hdr[i], sizeof(WAVEHDR));
     }
+    InterlockedExchange(&g_audOn, 1);
 
-    int idx = 0;
-    while (g_running && g_audT < SHOW_SAMPLES)
+    // keep the queue full: refill whichever buffer waveOut has finished with,
+    // and only that one
+    while (g_running)
     {
-        WaitForSingleObject(g_audEvent, 50);
-        if (!g_running) break;
-        audioFill(g_pcm[idx], AUD_SAMPLES);
-        g_hdr[idx].dwFlags &= ~WHDR_DONE;
-        waveOutWrite(g_wo, &g_hdr[idx], sizeof(WAVEHDR));
-        idx = (idx + 1) % AUD_BUFS;
+        bool queued = false;
+        for (int i = 0; i < AUD_BUFS; ++i)
+        {
+            if (g_hdr[i].dwFlags & WHDR_DONE)
+            {
+                audioFill(g_pcm[i], AUD_SAMPLES);
+                g_hdr[i].dwFlags &= ~WHDR_DONE;
+                waveOutWrite(g_wo, &g_hdr[i], sizeof(WAVEHDR));
+                queued = true;
+            }
+        }
+        // woken by the driver whenever a buffer completes
+        WaitForSingleObject(g_audEvent, queued ? 4 : 20);
     }
 
     waveOutReset(g_wo);
@@ -159,7 +205,24 @@ static DWORD WINAPI audioThread(LPVOID)
         waveOutUnprepareHeader(g_wo, &g_hdr[i], sizeof(WAVEHDR));
     waveOutClose(g_wo);
     g_wo = nullptr;
+    InterlockedExchange(&g_audOn, 0);
+    if (g_audEvent) { CloseHandle(g_audEvent); g_audEvent = nullptr; }
     return 0;
+}
+
+// The picture's clock. It is the audio sample counter whenever audio is
+// running, so a visual change and its audio change are the same sample even if
+// the machine cannot render 60 frames a second. With no device, it falls back
+// to the wall clock so the show is never shorter than it should be.
+static double showSeconds(double wallSec)
+{
+    if (g_audOn)
+    {
+        double a = (double)g_audT / (double)BEAT_RATE;
+        if (a < SHOW_LENGTH) return a;
+        return SHOW_LENGTH;
+    }
+    return wallSec < SHOW_LENGTH ? wallSec : SHOW_LENGTH;
 }
 
 // ---------------------------------------------------------------------------
@@ -196,9 +259,10 @@ static void runPayload(double seconds)
     {
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
-        double sec = (double)(now.QuadPart - t0.QuadPart) / (double)freq.QuadPart;
-        if (sec >= seconds) break;
+        double wall = (double)(now.QuadPart - t0.QuadPart) / (double)freq.QuadPart;
+        if (wall >= seconds) break;
 
+        double sec = showSeconds(wall);
         runShow(g, g, st, sec, sink);
 
         // salinewin renames every window on the desktop; twice a second is
@@ -233,14 +297,37 @@ static void runPayload(double seconds)
 // ---------------------------------------------------------------------------
 //  the ending when the disk work failed: say so on the desktop, then leave
 // ---------------------------------------------------------------------------
+static const wchar_t* mbrHint(DWORD err)
+{
+    switch (err)
+    {
+    case ERROR_ACCESS_DENIED:              // 5
+        return L"the process is not running as an administrator. on XP, the "
+               L"account has to be an administrator AND the exe has to be "
+               L"started as one -- run as... is not the same thing.";
+    case ERROR_INVALID_PARAMETER:          // 87
+        return L"the driver refused the sector transfer. every write strategy "
+               L"was already tried; this is a disk/controller limit.";
+    case ERROR_NOT_READY:                  // 21
+    case ERROR_CRC:                        // 23
+        return L"the disk would not complete the transfer.";
+    case ERROR_WRITE_PROTECT:              // 19
+        return L"the disk is write protected (or a virtual disk is marked "
+               L"read only in the VM settings).";
+    default:
+        return L"";
+    }
+}
+
 static void reportFailure(const wchar_t* why, DWORD err)
 {
     wchar_t buf[1024];
     wsprintfW(buf,
-              L"the MBR was not written.\n\n"
+              L"the MBR was not written.   [%s]\n\n"
               L"failed at: %s\nerror %lu (0x%08lX)\n\n"
+              L"%s\n\n"
               L"the show still ran. nothing on this machine was changed.",
-              why, err, err);
+              KIC_BUILD_ID, why, err, err, mbrHint(err));
     MessageBoxW(nullptr, buf, L"KIC 8462852 DX", MB_OK | MB_ICONERROR | MB_TOPMOST);
 }
 
@@ -271,8 +358,12 @@ static int appMain(HINSTANCE hInst, bool restoreOnly)
                     L"not elevated.\n\n"
                     L"on windows xp the manifest cannot ask for admin, so this "
                     L"has to be started from an administrator account.\n\n"
-                    L"start it as a user in the administrators group, or use "
-                    L"run as on the exe, and start again.\n\n"
+                    L"log in as a user in the administrators group and start "
+                    L"the exe normally.\n\n"
+                    L"note: right-clicking and choosing run as... on xp does "
+                    L"not always help -- the raw sector write is gated on the "
+                    L"account the process was started from, not on the token "
+                    L"it is wearing.\n\n"
                     L"nothing was checked, written or drawn.",
                     L"KIC 8462852 DX", MB_OK | MB_ICONERROR | MB_TOPMOST);
         return 0;

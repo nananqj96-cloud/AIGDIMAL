@@ -128,14 +128,15 @@ static inline Kit kitFor(int move)
 {
     switch (move)
     {
-    case -1: return Kit{ false, false, false, false, false, false, false, 0.50f };
-    case 0:  return Kit{ true,  false, true,  false, true,  true,  false, 0.80f };
-    case 1:  return Kit{ true,  false, true,  false, true,  false, false, 0.90f };
-    case 2:  return Kit{ true,  true,  true,  true,  true,  false, true,  1.00f };
-    case 3:  return Kit{ true,  true,  true,  true,  true,  false, true,  1.00f };
-    case 4:  return Kit{ true,  true,  true,  false, true,  false, true,  0.95f };
-    case 5:  return Kit{ true,  true,  true,  true,  true,  false, false, 0.95f };
-    default: return Kit{ true,  true,  true,  true,  true,  false, true,  1.00f };
+    // kit  //kick snare hat  clap sub  downbeatOnly sixteenth  gain
+    case -1: return Kit{ true, false, true, false, true,  true,  false, 0.70f };
+    case 0:  return Kit{ true, false, true, false, true,  true,  false, 0.85f };
+    case 1:  return Kit{ true, true,  true, false, true,  false, true,  0.95f };
+    case 2:  return Kit{ true, true,  true, true,  true,  false, true,  1.00f };
+    case 3:  return Kit{ true, true,  true, true,  true,  false, true,  1.00f };
+    case 4:  return Kit{ true, true,  true, true,  true,  false, true,  1.00f };
+    case 5:  return Kit{ true, true,  true, true,  true,  false, true,  1.00f };
+    default: return Kit{ true, true,  true, true,  true,  false, true,  1.00f };
     }
 }
 
@@ -173,14 +174,18 @@ static inline int trackSample(uint32_t t)
     // sampled-quality grit: hold the tone for two samples on odd beats
     if (c.move >= 3 && (c.beatInBar & 1) && (t & 1)) tone *= 0.65f;
 
-    // the bed drops out for the last half-beat of each bar from movement 1
-    // onward: a hole the picture also leans into
-    if (c.move >= 1 && c.barPhase > 0.88f) tone *= 0.30f;
+    // No dropout. There used to be a -10 dB hole on the last half-beat of every
+    // bar; on a phone speaker that reads as the track stopping, not as a
+    // breakdown, and salinewin never drops out -- it just changes formula every
+    // scene. The variation now happens by movement, not by muting the bed.
 
     // lead-in: quiet and filtered, so the first cut is an event
     if (c.move < 0) tone *= 0.45f;
 
-    float mix = tone * 0.62f;
+    // sidechain: the bed ducks under the kick and comes back. this is what makes
+    // an 8-bit mix pump instead of sit at one level for a minute
+    float duck = 1.0f - 0.62f * c.kick;
+    float mix = tone * 0.62f * duck;
 
     // ---- drums
     if (c.move >= 0)
@@ -218,7 +223,7 @@ static inline int trackSample(uint32_t t)
     }
 
     // ---- bus: soft clip and a little drive, then normalise
-    mix *= 1.45f;                                   // drive
+    mix *= 1.70f;                                   // drive: this is the loud part
     if (mix > 1.0f || mix < -1.0f)                 // tanh-ish knee, cheap
     {
         float a = mix < 0 ? -mix : mix;
@@ -230,8 +235,25 @@ static inline int trackSample(uint32_t t)
     float fade = 1.0f;
     if (t < 1200) fade = (float)t / 1200.0f;
     uint32_t tail = SHOW_SAMPLES > t ? SHOW_SAMPLES - t : 0;
-    if (tail < 20000) fade *= (float)tail / 20000.0f;
+    if (tail < 16000) fade *= (float)tail / 16000.0f;
     mix *= fade;
+
+    // bus compressor: hold the level up so the quiet parts are still loud.
+    // without this the sine-based kick leaves the bed 20 dB down twice a beat
+    // and the whole thing sounds like it is breathing wrong
+    {
+        float a = mix < 0 ? -mix : mix;
+        if (a > 0.84f)
+        {
+            float over = a - 0.84f;
+            float comp = 0.84f + over / (1.0f + over * 4.0f);
+            mix = (mix < 0 ? -comp : comp) * 1.12f;
+        }
+        else
+        {
+            mix *= 1.12f;                 // makeup gain for everything under it
+        }
+    }
 
     // ---- peak normalise to the 8-bit range
     mix *= 1.05f;

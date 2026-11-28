@@ -35,6 +35,7 @@ static bool offerDiskCopy()
               L"few minutes and needs 4 giB of free space on \\(%c:).\n\n"
               L"copy the disk first?",
               letter, letter);
+    (void)0;
     int r = MessageBoxW(nullptr, q, L"KIC 8462852 DX (XP) - disk copy",
                         MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_TOPMOST);
     if (r != IDYES) return true;

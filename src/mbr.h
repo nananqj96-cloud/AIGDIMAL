@@ -91,13 +91,63 @@ static void mbrPickVolume(wchar_t* out, DWORD n)
 }
 
 // ---------------------------------------------------------------------------
-//  1. open the drive. the volume handle is an optimisation, never a requirement
+//  1. open the drive
+//
+//  This is the part that kept failing, so it now does what salinewin.exe does:
+//  open \\.\PhysicalDrive0 for GENERIC_ALL and write. Nothing else. The volume
+//  handle is not used for anything any more -- the dismount it needs fails on
+//  exactly the machine this is built for (the exe runs from the only fixed
+//  volume), and XP's IDE stack then refuses the write with whatever code it
+//  feels like, which is where the phantom "error 87" came from.
+//
+//  Caveat worth writing down: raw sector io on XP/2000 is gated on the
+//  *delivered* user being an administrator in the token, not merely elevated.
+//  Run-as in the shell hands over an admin token but the process identity can
+//  still be the original user, and the write is denied. There is no call that
+//  fixes that from inside the process; the process has to start as admin.
 // ---------------------------------------------------------------------------
+static bool mbrOpenDrive(MbrTarget& t)
+{
+    static const DWORD share[] = {
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        0
+    };
+    static const DWORD access[] = { GENERIC_ALL, GENERIC_READ | GENERIC_WRITE, GENERIC_READ };
+
+    for (int a = 0; a < 3; ++a)
+    {
+        for (int sh = 0; sh < 3; ++sh)
+        {
+            t.disk = CreateFileW(L"\\\\.\\PhysicalDrive0", access[a], share[sh],
+                                 nullptr, OPEN_EXISTING, 0, nullptr);
+            if (t.disk != INVALID_HANDLE_VALUE)
+            {
+                t.open = true;
+                return true;
+            }
+            DWORD e = GetLastError();
+            if (a == 0 && sh == 0) t.errOpen = e;      // report the first try
+            // error 5 (denied) is not a sharing problem: retrying shares is
+            // pointless and just burns a second
+            if (e == ERROR_ACCESS_DENIED) break;
+        }
+    }
+    t.where(L"CreateFile(\\\\.\\PhysicalDrive0)");
+    return false;
+}
+
 static bool mbrOpen(MbrTarget& t)
 {
     t.errOpen = t.errLock = t.errDism = 0;
     t.where(L"opening the physical drive");
 
+    if (!mbrOpenDrive(t)) return false;
+
+    // If the drive opened, the volume lock is optional and only ever advisory.
+    // It is attempted on a volume that is not the one we run from; every result
+    // is recorded for the dialog and none of it is fatal.
+    t.errLock = t.errDism = 0;
     mbrPickVolume(t.volPath, 16);
     t.vol = CreateFileW(t.volPath, GENERIC_READ | GENERIC_WRITE,
                         FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
@@ -105,9 +155,6 @@ static bool mbrOpen(MbrTarget& t)
     if (t.vol != INVALID_HANDLE_VALUE)
     {
         DWORD br = 0;
-        // XP and 2000 let a raw write through with only the lock, and the
-        // dismount fails outright when the exe runs off the volume it is
-        // trying to dismount. Both results are recorded, neither is fatal.
         if (!DeviceIoControl(t.vol, FSCTL_LOCK_VOLUME, nullptr, 0, nullptr, 0, &br, nullptr))
             t.errLock = GetLastError();
         if (!DeviceIoControl(t.vol, FSCTL_DISMOUNT_VOLUME, nullptr, 0, nullptr, 0, &br, nullptr))
@@ -117,28 +164,23 @@ static bool mbrOpen(MbrTarget& t)
     {
         t.errLock = GetLastError();
     }
-
-    t.disk = CreateFileW(L"\\\\.\\PhysicalDrive0", GENERIC_READ | GENERIC_WRITE,
-                         FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                         OPEN_EXISTING, 0, nullptr);
-    if (t.disk == INVALID_HANDLE_VALUE)
-    {
-        t.errOpen = GetLastError();
-        t.where(L"CreateFile(\\\\.\\PhysicalDrive0)");
-        return false;
-    }
-    t.open = true;
     return true;
 }
 
 // ---------------------------------------------------------------------------
-//  2. raw sector io. FILE_FLAG_NO_BUFFERING wants sector-aligned buffers and
-//  offsets, which is why the transfer buffer is aligned and the offset is
-//  always a multiple of 512.
+//  2. raw sector io
 //
-//  The same buffer and offset are retried with IOCTL_DISK_SET_DRIVE_GEOMETRY
-//  first, because some XP-era IDE drivers reject a 512-byte write at offset 0
-//  with ERROR_INVALID_PARAMETER until the geometry has been pushed at them.
+//  Several ways of doing the same 512 bytes, tried in order, because which one
+//  the driver accepts is the entire bug being fixed here:
+//
+//    a. SetFilePointerEx + WriteFile, with an aligned buffer      (normal)
+//    b. WriteFile without seeking, at offset 0                    (salinewin does
+//                                                                  exactly this)
+//    c. SetFilePointer + WriteFile                                (XP-era ioctl)
+//    d. push the geometry at the driver, then (a) again
+//
+//  Every failure is recorded under its own step name so the dialog says which
+//  one bit, instead of surfacing whatever GetLastError() happened to hold.
 // ---------------------------------------------------------------------------
 struct SectorBuf
 {
@@ -148,22 +190,63 @@ struct SectorBuf
     BYTE* get() const { return p; }
 };
 
-static bool mbrReadOnce(MbrTarget& t, BYTE* buf, uint64_t lba)
+static bool seekTo(HANDLE h, uint64_t lba)
 {
     LARGE_INTEGER li; li.QuadPart = (LONGLONG)(lba * 512u);
-    if (!SetFilePointerEx(t.disk, li, nullptr, FILE_BEGIN)) return false;
+    return SetFilePointerEx(h, li, nullptr, FILE_BEGIN) != 0;
+}
+
+static bool mbrReadOnce(MbrTarget& t, BYTE* buf, uint64_t lba)
+{
+    if (!seekTo(t.disk, lba)) return false;
     DWORD got = 0;
     return ReadFile(t.disk, buf, 512, &got, nullptr) && got == 512;
 }
 
-static bool mbrWriteOnce(MbrTarget& t, BYTE* buf, uint64_t lba)
+// (a) seek to the lba and write
+static bool writeSeek(MbrTarget& t, BYTE* b, uint64_t lba, DWORD* err)
 {
-    LARGE_INTEGER li; li.QuadPart = (LONGLONG)(lba * 512u);
-    if (!SetFilePointerEx(t.disk, li, nullptr, FILE_BEGIN)) return false;
+    if (!seekTo(t.disk, lba)) { *err = GetLastError(); return false; }
     DWORD put = 0;
-    if (!WriteFile(t.disk, buf, 512, &put, nullptr) || put != 512) return false;
-    FlushFileBuffers(t.disk);
+    if (!WriteFile(t.disk, b, 512, &put, nullptr) || put != 512)
+    { *err = GetLastError(); return false; }
     return true;
+}
+
+// (b) no seek at all, from offset 0 -- what salinewin actually does
+static bool writeAt0(MbrTarget& t, BYTE* b, DWORD* err)
+{
+    LARGE_INTEGER z; z.QuadPart = 0;
+    SetFilePointerEx(t.disk, z, nullptr, FILE_BEGIN);
+    DWORD put = 0;
+    if (!WriteFile(t.disk, b, 512, &put, nullptr) || put != 512)
+    { *err = GetLastError(); return false; }
+    return true;
+}
+
+// (c) the old SetFilePointer path, which some XP IDE drivers insist on
+static bool writeLo(MbrTarget& t, BYTE* b, uint64_t lba, DWORD* err)
+{
+    LONG hi = (LONG)((lba * 512u) >> 32);
+    if (SetFilePointer(t.disk, (LONG)(lba * 512u), &hi, FILE_BEGIN) == INVALID_SET_FILE_POINTER)
+    { *err = GetLastError(); return false; }
+    DWORD put = 0;
+    if (!WriteFile(t.disk, b, 512, &put, nullptr) || put != 512)
+    { *err = GetLastError(); return false; }
+    return true;
+}
+
+static void pushGeometry(MbrTarget& t)
+{
+    DISK_GEOMETRY geo = {};
+    DWORD br = 0;
+    if (!DeviceIoControl(t.disk, IOCTL_DISK_GET_DRIVE_GEOMETRY, nullptr, 0,
+                         &geo, sizeof(geo), &br, nullptr))
+        return;
+    DeviceIoControl(t.disk, IOCTL_DISK_SET_DRIVE_GEOMETRY, &geo, sizeof(geo),
+                    nullptr, 0, &br, nullptr);
+    DeviceIoControl(t.disk, FSCTL_ALLOW_EXTENDED_DASD_IO, nullptr, 0,
+                    nullptr, 0, &br, nullptr);
 }
 
 static bool mbrReadSector(MbrTarget& t, void* out, uint64_t lba)
@@ -173,15 +256,8 @@ static bool mbrReadSector(MbrTarget& t, void* out, uint64_t lba)
     if (mbrReadOnce(t, b.get(), lba)) { memcpy(out, b.get(), 512); return true; }
 
     t.errRead = GetLastError();
-    DISK_GEOMETRY geo = {};
-    DWORD br = 0;
-    if (DeviceIoControl(t.disk, IOCTL_DISK_GET_DRIVE_GEOMETRY, nullptr, 0,
-                        &geo, sizeof(geo), &br, nullptr))
-    {
-        if (DeviceIoControl(t.disk, IOCTL_DISK_SET_DRIVE_GEOMETRY, &geo, sizeof(geo),
-                            nullptr, 0, &br, nullptr))
-            if (mbrReadOnce(t, b.get(), lba)) { memcpy(out, b.get(), 512); return true; }
-    }
+    pushGeometry(t);
+    if (mbrReadOnce(t, b.get(), lba)) { memcpy(out, b.get(), 512); return true; }
     return false;
 }
 
@@ -191,24 +267,21 @@ static bool mbrWriteSector(MbrTarget& t, const void* in, uint64_t lba)
     if (!b.get()) { t.errWrite = ERROR_NOT_ENOUGH_MEMORY; return false; }
     memcpy(b.get(), in, 512);
 
-    for (int attempt = 0; attempt < 2; ++attempt)
+    DWORD err = 0;
+    bool ok = false;
+
+    if (lba == 0 && writeAt0(t, b.get(), &err)) ok = true;      // (b) first at 0
+    if (!ok && writeSeek(t, b.get(), lba, &err)) ok = true;     // (a)
+    if (!ok && writeLo(t, b.get(), lba, &err)) ok = true;       // (c)
+    if (!ok)                                                    // (d)
     {
-        if (mbrWriteOnce(t, b.get(), lba)) return true;
-        t.errWrite = GetLastError();
-        if (attempt == 0)
-        {
-            // push the geometry, then try the identical write again
-            DISK_GEOMETRY geo = {};
-            DWORD br = 0;
-            if (!DeviceIoControl(t.disk, IOCTL_DISK_GET_DRIVE_GEOMETRY, nullptr, 0,
-                                 &geo, sizeof(geo), &br, nullptr))
-                break;
-            DeviceIoControl(t.disk, IOCTL_DISK_SET_DRIVE_GEOMETRY, &geo, sizeof(geo),
-                            nullptr, 0, &br, nullptr);
-            DeviceIoControl(t.disk, FSCTL_ALLOW_EXTENDED_DASD_IO, nullptr, 0,
-                            nullptr, 0, &br, nullptr);
-        }
+        t.errWrite = err;
+        pushGeometry(t);
+        ok = writeAt0(t, b.get(), &err) || writeSeek(t, b.get(), lba, &err);
     }
+
+    if (ok) { FlushFileBuffers(t.disk); return true; }
+    t.errWrite = err;
     return false;
 }
 
