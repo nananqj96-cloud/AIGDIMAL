@@ -1,0 +1,92 @@
+name: build
+
+# Builds KIC8462852.exe (Windows x64, single file) and publishes it as a
+# workflow artifact plus a release asset on every push.
+on:
+  push:
+    branches: [ "main", "arena/**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build KIC8462852.exe
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: install mingw-w64
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+
+      - name: compile resource
+        run: x86_64-w64-mingw32-windres src/kic8462852.rc -O coff -o kic.res
+
+      - name: compile exe
+        run: |
+          mkdir -p build
+          x86_64-w64-mingw32-g++ \
+            -std=c++17 -O2 -mwindows \
+            -Wall -Wextra -Wno-unused-parameter \
+            -static -static-libgcc -static-libstdc++ \
+            -Wl,--subsystem,windows \
+            src/kic8462852.cpp kic.res \
+            -o build/KIC8462852.exe \
+            -lgdi32 -luser32 -lwinmm
+          ls -l build/KIC8462852.exe
+
+      - name: verify binary
+        run: |
+          file build/KIC8462852.exe
+          # proves the import table has no file / registry / network / process /
+          # boot-sector API in it. the build fails if that ever changes.
+          python3 tools/audit_imports.py build/KIC8462852.exe
+
+      - name: render shader preview sheet
+        run: |
+          # the visuals are the same shaders.h the exe uses, rendered offline.
+          sudo apt-get install -y -qq g++
+          g++ -std=c++17 -O2 tools/preview.cpp -o preview
+          mkdir -p build/preview
+          ./preview build/preview 640 360
+
+      - name: checksums
+        run: (cd build && sha256sum KIC8462852.exe | tee SHA256SUMS.txt)
+
+      - name: upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KIC8462852-windows-x64
+          path: |
+            build/KIC8462852.exe
+            build/SHA256SUMS.txt
+            build/preview/contact_sheet.png
+          if-no-files-found: error
+
+      - name: publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: KIC 8462852 - build ${{ github.run_number }}
+          body: |
+            **KIC8462852.exe** - Windows x64, single file, statically linked.
+
+            GDI-ware made for a YouTube video. Borrows the screen and the speakers
+            for ~62 seconds, then closes itself.
+
+            **Flashing lights - do not run if you are photosensitive or epileptic.**
+
+            It contains no file, registry, network, process or boot-sector calls
+            (the import table is audited in CI), writes nothing to disk, never
+            paints on the desktop DC, and has no exit key: it ends on its own.
+          files: |
+            build/KIC8462852.exe
+            build/SHA256SUMS.txt
+            build/preview/contact_sheet.png
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

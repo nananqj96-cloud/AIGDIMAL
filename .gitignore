@@ -1,0 +1,6 @@
+build/
+*.exe
+*.res
+*.o
+*.pdb
+preview
