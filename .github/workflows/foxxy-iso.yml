@@ -1,0 +1,89 @@
+name: foxxyOS ISO
+
+# Builds foxxyOS.ISO -- the TempleOS distro CD with the HolyC sources on it --
+# and publishes it as a release asset, because the only copy of the distro CD
+# lives on a GitHub release whose assets are not reachable from everywhere.
+#
+# The asset URL is stable for a given tag, so this can be re-run to re-cut it.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/mk_iso.py"
+      - "foxxy/hc/**"
+      - ".github/workflows/foxxy-iso.yml"
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write            # to upload the release asset
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: the tool agrees with itself
+        run: python3 tools/mk_iso.py selftest
+
+      - name: get the distro CD
+        run: |
+          mkdir -p cd && cd cd
+          gh release download final --repo cia-foundation/TempleOS \
+            --pattern 'TOS_Distro.ISO' --clobber
+          sha256sum TOS_Distro.ISO | tee /tmp/distro.sha
+        env: { GH_TOKEN: "${{ github.token }}" }
+
+      - name: build
+        run: |
+          python3 tools/mk_iso.py add cd/TOS_Distro.ISO \
+            --src foxxy/hc --out foxxyOS.iso | tee /tmp/add.txt
+          echo "---"
+          python3 tools/mk_iso.py verify cd/TOS_Distro.ISO foxxyOS.iso \
+            --expect foxxy/hc | tee /tmp/verify.txt
+          {
+            echo "# foxxyOS.ISO"
+            echo
+            echo "The TempleOS distro CD (public domain, by Terry A. Davis) with"
+            echo "foxxyOS on it: seven HolyC files in the root directory, which is"
+            echo "where TempleOS loads from.  Boot it in a VM and run:"
+            echo
+            echo '```'
+            echo '#include "::/FOXXYMAIN.HC"'
+            echo 'FoxxyBoot;'
+            echo '```'
+            echo
+            echo "F12 switches between the dark desktop and the stock one."
+            echo
+            echo "Built from \`${{ github.sha }}\` by \`tools/mk_iso.py\`, which"
+            echo "also writes the check below.  The distro CD stores its files in"
+            echo "RedSea, not ISO9660, and has no free block, so the sources and a"
+            echo "new root directory are appended and \`sects\` grows to cover them:"
+            echo "nothing the distro shipped is moved."
+            echo
+            echo '```'
+            grep -v sha256 /tmp/add.txt
+            echo "---"
+            cat /tmp/verify.txt
+            echo '```'
+            echo
+            echo "Base image:"
+            echo '```'
+            cat /tmp/distro.sha
+            echo '```'
+            echo
+            echo "Known: the HolyC editor does not compile its buffer, and the"
+            echo "image/video/3d widgets are titled frames.  The site says so too."
+          } > foxxyOS-release.md
+          cat foxxyOS-release.md
+
+      - name: publish
+        run: |
+          TAG=iso-$(date -u +%Y%m%d)-${{ github.run_number }}
+          gh release create "$TAG" foxxyOS.iso \
+            --repo "${{ github.repository }}" \
+            --title "foxxyOS.ISO — the distro CD with foxxyOS on it" \
+            --notes-file foxxyOS-release.md
+          gh release view "$TAG" --repo "${{ github.repository }}" \
+            --json assets --jq '.assets[]|"::notice title=asset::\(.name) \(.size) bytes"' \
+            | head -3
+        env: { GH_TOKEN: "${{ github.token }}" }
