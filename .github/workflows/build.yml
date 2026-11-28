@@ -100,6 +100,9 @@ jobs:
             src/xp/main_xp.cpp build/xp/dx_xp.res \
             -o build/xp/KIC8462852DX-xp.exe \
             -lgdi32 -luser32 -lwinmm -lmsimg32 -ladvapi32
+          # mingw-i686 stamps OS version 4.0 and ignores the linker flag; XP
+          # wants 5.x, so the field is set in the image
+          python3 tools/set_subsystem.py build/xp/KIC8462852DX-xp.exe 5 1
           file build/xp/KIC8462852DX-xp.exe
 
       - name: audit the XP edition

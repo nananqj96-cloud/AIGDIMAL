@@ -62,6 +62,7 @@ $(BUILD)/xp/KIC8462852DX-xp.exe: src/xp/main_xp.cpp src/xp/launch_xp.h $(BUILD)/
 	       -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1 \
 	       src/xp/main_xp.cpp $(BUILD)/xp/dx_xp.res \
 	       -o $@ $(XP_LIBS)
+	$(PYTHON) tools/set_subsystem.py $@ 5 1
 
 $(BUILD)/xp/mbr_blob.h: src/xp/xpboot.asm src/boot/mkmbr.py
 	@mkdir -p $(BUILD)/xp
