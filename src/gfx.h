@@ -376,11 +376,12 @@ struct WinGfx
     // flicker the user's applications and cost far more than it is worth.
     void restore()
     {
+        // RDW_ALLCHILDREN matters here: the desktop's child windows are the
+        // shell's icon layer. Without them the wallpaper comes back and the
+        // shortcuts look deleted, which is not a thing this program does.
         HWND desk = GetDesktopWindow();
-        InvalidateRect(desk, nullptr, TRUE);
-        UpdateWindow(desk);
         RedrawWindow(desk, nullptr, nullptr,
-                     RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+                     RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN);
     }
 
     void cursor(int& x, int& y) const

@@ -294,9 +294,11 @@ static void payload()
 
     Sleep(2600);
 
-    // ---- the important part: give the desktop back
+    // ---- the important part: give the desktop back, twice, so the wallpaper
+    // and the icon layer are both painted from scratch before we exit
     g.restore();
-    InvalidateRect(nullptr, nullptr, TRUE);
+    Sleep(120);
+    g.restore();
 
     SetThreadExecutionState(ES_CONTINUOUS);
     timeEndPeriod(1);
