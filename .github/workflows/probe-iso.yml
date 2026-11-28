@@ -26,6 +26,34 @@ jobs:
       - name: the tool agrees with itself
         run: python3 tools/mk_iso.py selftest
 
+      - name: find the RedSea block
+        run: |
+          python3 - <<'PY'
+          import struct, pathlib
+          b = pathlib.Path("cd/TOS_Distro.ISO").read_bytes()
+          def note(t, m):
+              print(f"::notice title={t}::{' '.join(str(m).split())[:880]}")
+          # every 512-block whose last two bytes are AA55
+          cands = []
+          for off in range(0, min(len(b), 1 << 20), 512):
+              if b[off+506:off+508] == b"\x55\xaa":
+                  cands.append((off, off//512, b[off+3],
+                                struct.unpack_from("<q", b, off+4)[0]))
+          note("aa55-blocks", f"{len(cands)}: {cands[:12]}")
+          # anything that looks like the 0x88 signature at byte 3
+          sig = [(off, off//512, struct.unpack_from("<q", b, off+4)[0])
+                 for off in range(0, min(len(b), 1 << 20), 512) if b[off+3] == 0x88]
+          note("0x88-at-3", f"{len(sig)}: {sig[:12]}")
+          # where does the 'RedSea' text appear, and what is around it
+          import re
+          for m in re.finditer(rb"RedSea", b[:1 << 20]):
+              note(f"redsea@{hex(m.start())}", b[max(0, m.start()-8):m.start()+16].hex())
+              if m.start() > 0x9000: break
+          note("block88", b[88*512:88*512+64].hex())
+          note("block44", b[44*512:44*512+64].hex())
+          note("at-2048-22", b[22*2048:22*2048+64].hex())
+          PY
+
       - name: report on the real image
         run: |
           python3 tools/mk_iso.py report cd/TOS_Distro.ISO --show FOXXY \
