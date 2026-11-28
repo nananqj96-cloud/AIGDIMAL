@@ -1,16 +1,20 @@
 name: foxxyOS ISO probe
-# Throwaway: learn what the TempleOS distro CD actually is before writing to it.
-# Findings are emitted as check-run annotations -- the log blobs are not
-# reachable from where this is read.
+# Learn what the TempleOS distro CD is, using the tool that will build ours.
+# Findings come out as check-run annotations -- the log blobs are not reachable
+# from where this is read.
 on:
   workflow_dispatch:
   push:
-    paths: [".github/workflows/probe-iso.yml"]
+    paths:
+      - ".github/workflows/probe-iso.yml"
+      - "tools/mk_iso.py"
 
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - name: get the distro CD
         run: |
           mkdir -p cd && cd cd
@@ -19,37 +23,18 @@ jobs:
           ls -l
         env: { GH_TOKEN: "${{ github.token }}" }
 
-      - name: inspect
-        run: |
-          sudo apt-get -qq update
-          sudo apt-get -qq install -y genisoimage xorriso
-          cd cd
-          python3 - <<'PY'
-          import subprocess, pathlib
-          iso = pathlib.Path("TOS_Distro.ISO")
-          b = iso.read_bytes()
-          def note(t, m):
-              m = " ".join(str(m).split())[:900]
-              print(f"::notice title={t}::{m}")
-          note("iso-size", f"{len(b)} bytes = {len(b)//2048} sectors; sector0 magic={b[0x8001:0x8007]!r}")
-          out = subprocess.run(["isoinfo","-d","-i","TOS_Distro.ISO"],capture_output=True,text=True).stdout
-          keep = [l for l in out.splitlines() if any(k in l.lower() for k in
-                  ("volume id","volume size","logical block","volume set","system id","bootable","el torito"))]
-          note("isoinfo", " | ".join(keep))
-          lst = subprocess.run(["isoinfo","-f","-i","TOS_Distro.ISO"],capture_output=True,text=True).stdout.splitlines()
-          note("iso9660-names", f"{len(lst)} names: " + ", ".join(lst[:25]))
-          note("has-home", "YES" if any(l.strip().upper().startswith("/HOME") for l in lst) else "NO")
-          # RedSea filesystem: is there a CFS signature anywhere in the first MiB?
-          import re
-          hits = [(hex(m.start()), b[m.start():m.start()+8]) for m in re.finditer(rb"(?i)redsea", b[:1<<20])]
-          note("redsea", f"{len(hits)} mentions in first 1 MiB: {hits[:6]}")
-          note("first64", b[:64].hex())
-          PY
+      - name: the tool agrees with itself
+        run: python3 tools/mk_iso.py selftest
 
-      - name: can xorriso round-trip it
+      - name: report on the real image
         run: |
-          cd cd
-          xorriso -indev TOS_Distro.ISO -outdev /tmp/copy.iso -boot_image any keep 2>&1 | tail -5
-          cmp -l TOS_Distro.ISO /tmp/copy.iso | head -5 || echo "IDENTICAL"
-          ls -l /tmp/copy.iso
-          sha256sum TOS_Distro.ISO /tmp/copy.iso
+          python3 tools/mk_iso.py report cd/TOS_Distro.ISO --show FOXXY \
+            > /tmp/report.txt 2>&1 || echo "REPORT FAILED" >> /tmp/report.txt
+          python3 - <<'PY'
+          import pathlib
+          txt = pathlib.Path("/tmp/report.txt").read_text()
+          print(txt)
+          for i, line in enumerate(txt.splitlines()):
+              m = " ".join(line.split())[:880]
+              print(f"::notice title=report-{i:02d}::{m}")
+          PY
