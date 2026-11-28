@@ -76,10 +76,57 @@ jobs:
           } > foxxyOS-release.md
           cat foxxyOS-release.md
 
+      - name: does it boot
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y qemu-system-x86
+          # boot our ISO and the stock distro CD the same way, and compare the
+          # screens.  TempleOS needs a 64-bit CPU and does not need KVM.
+          shot () {
+            ( sleep "$2"; echo "screendump $3"; sleep 3; echo quit ) | \
+              timeout "$2" qemu-system-x86_64 -cdrom "$1" -m 512 -smp 1 \
+              -display none -boot d -no-reboot -monitor stdio >/dev/null 2>&1 || true
+            [ -s "$3" ] && echo "screendump $3: $(stat -c%s "$3") bytes" || echo "no screendump"
+          }
+          shot cd/TOS_Distro.ISO 75 /tmp/distro.ppm
+          shot foxxyOS.iso 75 /tmp/foxxy.ppm
+          python3 - <<'PY2'
+          import pathlib, collections
+          def stats(path):
+              p = pathlib.Path(path)
+              if not p.exists() or p.stat().st_size < 100:
+                  return None
+              b = p.read_bytes()
+              # PPM: P6 <w> <h> <max>\n then RGB
+              parts = b.split(b"\n", 3)
+              hdr = b.split()
+              w, h = int(hdr[1]), int(hdr[2])
+              body = parts[3] if len(parts) > 3 else b""
+              px = collections.Counter()
+              for i in range(0, min(len(body), 60000 * 3), 3):
+                  px[body[i:i+3]] += 1
+              top = px.most_common(6)
+              return w, h, len(px), top
+          for name in ("distro", "foxxy"):
+              st = stats(f"/tmp/{name}.ppm")
+              if not st:
+                  print(f"::notice title=boot-{name}::NO SCREENSHOT")
+                  continue
+              w, h, ncol, top = st
+              print(f"::notice title=boot-{name}::{w}x{h}, {ncol} distinct colours, "
+                    f"top {top[:4]}")
+          d = pathlib.Path("/tmp/distro.ppm"); f = pathlib.Path("/tmp/foxxy.ppm")
+          if d.exists() and f.exists() and d.read_bytes() == f.read_bytes():
+              print("::warning title=boot::the two screens are identical")
+          PY2
+          cp /tmp/foxxy.ppm foxxyOS-boot.ppm 2>/dev/null || true
+
       - name: publish
         run: |
           TAG=iso-$(date -u +%Y%m%d)-${{ github.run_number }}
-          gh release create "$TAG" foxxyOS.iso \
+          ASSETS="foxxyOS.iso"
+          [ -s foxxyOS-boot.ppm ] && ASSETS="$ASSETS foxxyOS-boot.ppm"
+          gh release create "$TAG" $ASSETS \
             --repo "${{ github.repository }}" \
             --title "foxxyOS.ISO — the distro CD with foxxyOS on it" \
             --notes-file foxxyOS-release.md
