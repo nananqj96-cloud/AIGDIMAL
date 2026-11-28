@@ -513,6 +513,24 @@ def cmd_check(args):
     return 1 if fails else 0
 
 
+def cmd_dump(args):
+    """Print raw directory entries, parsed and unparsed, for eyeballing."""
+    img = pathlib.Path(args.iso).read_bytes()
+    fs = RedSea(img)
+    blk = args.blk if args.blk else fs.boot.root_blk
+    n = args.count
+    size = fs.dir_size(blk)
+    print(f"block {blk}: '.' says size {size} ({size // CDIR} entries)")
+    raw = fs.read_block(blk, size // BLK)
+    for i in range(min(n, len(raw) // CDIR)):
+        chunk = raw[i * CDIR:(i + 1) * CDIR]
+        e = Entry.parse(chunk)
+        head = fs.read_block(e.blk, 1)[:24] if not e.is_dir else fs.read_block(e.blk, 1)[:16]
+        print(f"  [{i:2d}] attr={e.attr:#06x} name={e.name!r:22} "
+              f"blk={e.blk:6} size={e.size:7} time={e.time} date={e.date} "
+              f"| blk starts {head!r}")
+
+
 def cmd_selftest(args):
     """Build a filesystem from a made-up tree and read it straight back."""
     fake = Boot.blank()
@@ -573,6 +591,12 @@ def main():
     c.add_argument("iso")
     c.add_argument("--expect", required=True)
     c.set_defaults(fn=cmd_check)
+
+    d = sub.add_parser("dump")
+    d.add_argument("iso")
+    d.add_argument("--blk", type=int, default=0)
+    d.add_argument("--count", type=int, default=12)
+    d.set_defaults(fn=cmd_dump)
 
     s = sub.add_parser("selftest")
     s.set_defaults(fn=cmd_selftest)

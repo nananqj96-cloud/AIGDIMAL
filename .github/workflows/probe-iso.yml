@@ -54,6 +54,20 @@ jobs:
           note("at-2048-22", b[22*2048:22*2048+64].hex())
           PY
 
+      - name: dump the first entries
+        run: |
+          for b in 98 101; do
+            python3 tools/mk_iso.py dump cd/TOS_Distro.ISO --blk $b --count 10 2>&1 \
+              | python3 -c "import sys,pathlib; t=sys.stdin.read(); print(t); [print(f'::notice title=dump-{i}::' + ' '.join(l.split())[:880]) for i,l in enumerate(t.splitlines())]"
+          done
+          python3 - <<'PY'
+          import struct, pathlib
+          b = pathlib.Path("cd/TOS_Distro.ISO").read_bytes()
+          for blk in (98, 101):
+              off = blk * 512
+              print(f"::notice title=raw-{blk}::{b[off:off+192].hex()}")
+          PY
+
       - name: report on the real image
         run: |
           python3 tools/mk_iso.py report cd/TOS_Distro.ISO --show FOXXY \
