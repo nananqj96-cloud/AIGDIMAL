@@ -1,0 +1,42 @@
+name: foxxyOS ISO probe
+# Throwaway: learn what the TempleOS distro CD actually is before writing to it.
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/probe-iso.yml"]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: get the distro CD
+        run: |
+          mkdir -p cd && cd cd
+          gh release download final --repo cia-foundation/TempleOS \
+            --pattern 'TOS_Distro.ISO' --clobber
+          ls -l
+          sha256sum TOS_Distro.ISO
+        env: { GH_TOKEN: "${{ github.token }}" }
+
+      - name: what is it
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y genisoimage xorriso file
+          cd cd
+          file TOS_Distro.ISO
+          echo "=== isoinfo -d"
+          isoinfo -d -i TOS_Distro.ISO 2>&1 | head -40
+          echo "=== el torito"
+          isoinfo -d -i TOS_Distro.ISO 2>&1 | grep -i -A3 torito || true
+          echo "=== xorriso report"
+          xorriso -indev TOS_Distro.ISO -pvd_info 2>&1 | head -30
+
+      - name: what is on it
+        run: |
+          cd cd
+          echo "=== ISO9660 tree"
+          xorriso -indev TOS_Distro.ISO -find / -exec lsdl 2>&1 | head -60
+          echo "=== first 2 KiB"
+          xxd -l 2048 TOS_Distro.ISO | head -20
+          echo "=== strings at 0x8000.. for RedSea"
+          xxd -s 0x8000 -l 1024 TOS_Distro.ISO | head -20
