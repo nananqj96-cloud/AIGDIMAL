@@ -1,7 +1,6 @@
 name: foxxyOS ISO probe
-# Learn what the TempleOS distro CD is, using the tool that will build ours.
-# Findings come out as check-run annotations -- the log blobs are not reachable
-# from where this is read.
+# Build foxxyOS.ISO and prove what changed.  Findings come out as check-run
+# annotations, because the log blobs are not reachable from where this is read.
 on:
   workflow_dispatch:
   push:
@@ -10,7 +9,7 @@ on:
       - "tools/mk_iso.py"
 
 jobs:
-  probe:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,36 +19,38 @@ jobs:
           mkdir -p cd && cd cd
           gh release download final --repo cia-foundation/TempleOS \
             --pattern 'TOS_Distro.ISO' --clobber
-          ls -l
+          sha256sum TOS_Distro.ISO
         env: { GH_TOKEN: "${{ github.token }}" }
 
-      - name: the tool agrees with itself
+      - name: self test
         run: python3 tools/mk_iso.py selftest
 
-      - name: what is really in a subdirectory
+      - name: build
         run: |
-          python3 - <<'PY'
-          import pathlib, sys
-          sys.path.insert(0, "tools")
-          import mk_iso as M
-          img = pathlib.Path("cd/TOS_Distro.ISO").read_bytes()
-          fs = M.RedSea(img)
-          root = fs.dir_entries(fs.boot.root_blk, fs.dir_size(fs.boot.root_blk))
-          home = [e for e in root if e.name.upper() == "HOME"][0]
-          print("::notice title=home|" + f"blk={home.blk} size={home.size} attr={home.attr:#06x}")
-          print("::notice title=home-first128::" + img[home.blk*512:home.blk*512+128].hex())
-          print("::notice title=b101-first128::" + img[101*512:101*512+128].hex())
-          PY
+          python3 tools/mk_iso.py report cd/TOS_Distro.ISO > /tmp/report.txt 2>&1 || true
+          python3 tools/mk_iso.py add cd/TOS_Distro.ISO \
+            --src foxxy/hc --out /tmp/foxxyOS.iso >> /tmp/report.txt 2>&1
+          python3 tools/mk_iso.py verify cd/TOS_Distro.ISO /tmp/foxxyOS.iso \
+            --expect foxxy/hc >> /tmp/report.txt 2>&1
+          echo "verify exit $?"
+          tail -60 /tmp/report.txt
 
-      - name: report on the real image
+      - name: publish the findings
+        if: always()
         run: |
-          python3 tools/mk_iso.py report cd/TOS_Distro.ISO --show FOXXY \
-            > /tmp/report.txt 2>&1 || echo "REPORT FAILED" >> /tmp/report.txt
           python3 - <<'PY'
           import pathlib
-          txt = pathlib.Path("/tmp/report.txt").read_text()
-          print(txt)
-          for i, line in enumerate(txt.splitlines()):
-              m = " ".join(line.split())[:880]
-              print(f"::notice title=report-{i:02d}::{m}")
+          txt = pathlib.Path("/tmp/report.txt").read_text() if pathlib.Path("/tmp/report.txt").exists() else "no report"
+          lines = [l for l in txt.splitlines() if l.strip()]
+          # keep the head and the tail: 19 annotations is the cap
+          keep = lines[:6] + (["..."] if len(lines) > 24 else []) + lines[-16:]
+          for i, l in enumerate(keep):
+              print(f"::notice title=r{i:02d}::{' '.join(l.split())[:880]}")
           PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: foxxyos-iso
+          path: /tmp/foxxyOS.iso
+          if-no-files-found: warn
