@@ -326,215 +326,202 @@ def cmd_dump(a):
 
 
 def cmd_add(a):
-    src = pathlib.Path(a.iso).read_bytes()
-    fs = RedSea(src)
+    """Append foxxyOS to the end of the CD, in a new root directory.
+
+    There is nowhere free to put anything.  The distro image is cut to the
+    size it needs -- `sects` ends exactly where the last file ends -- and its
+    allocation bitmap covers only bits 0..32767 of a 33,783-block data area,
+    so the distro's own last thousand blocks are already outside the bitmap.
+    Nothing can be allocated, and blocks cannot be relocated: every file
+    pointer on the CD is an absolute block number.
+
+    So nothing is relocated.  Everything new goes *after* the last block:
+
+        the 8 sources, then a copy of the root directory that also lists them,
+        then `sects` grows to cover it and the boot block points at the copy.
+
+    The old root stays where it is, untouched.  The new blocks are outside the
+    bitmap exactly as the distro's tail already is; that is harmless because a
+    CD is read-only -- TempleOS never allocates on it -- and it is called out
+    in verify's output rather than hidden.
+    """
+    before = pathlib.Path(a.iso).read_bytes()
+    fs = RedSea(before)
+    ents, dot = fs.root_entries()
+    keep = [e for e in ents if e.name not in (".", "..")]
     files = src_files(a.src)
     if not files:
         raise SystemExit(f"no .HC files in {a.src}")
 
-    old, dot = fs.root_entries()
-    keep = [e for e in old if e.name not in (".", "..")]
     taken = {e.name.upper() for e in keep}
-    for n in files:
-        if n in taken:
-            raise SystemExit(f"{n} is already on the CD")
+    clash = [n for n in files if n in taken]
+    if clash:
+        raise SystemExit(f"already on the CD: {', '.join(clash)}")
 
-    def need(nbytes):
-        return max(1, (nbytes + BLK - 1) // BLK)
+    def blocks_for(n):
+        return max(1, (n + BLK - 1) // BLK)
 
-    want_root = need((2 + len(keep) + len(files)) * CDIR)
-    want_files = {n: need(len(d)) for n, d in files.items()}
-
-    runs = sorted(fs.free_runs(), key=lambda r: -r[1])
-    if not runs or runs[0][1] < want_root:
-        raise SystemExit(f"no free run of {want_root} blocks for the root "
-                         f"(largest is {runs[0][1] if runs else 0})")
-    root_at = runs[0][0]
-    fs.set_block(root_at)                        # reserve, so it is not reused
-    # the rest from any run with room, largest first
-    pool = []
-    for start, n in fs.free_runs():
-        pool.append([start, n])
-    pool.sort(key=lambda r: -r[1])
+    # layout: files first, then the root, then pad to a 2048-sector boundary
+    cur = fs.total
     where = {}
-    for n in sorted(want_files, key=lambda k: -want_files[k]):
-        for r in pool:
-            if r[1] >= want_files[n]:
-                where[n] = r[0]
-                r[0] += want_files[n]
-                r[1] -= want_files[n]
-                break
-        else:
-            raise SystemExit(f"no free run of {want_files[n]} blocks for {n}")
+    for n in sorted(files):
+        where[n] = cur
+        cur += blocks_for(len(files[n]))
+    root_blk = cur
+    root_bytes = (2 + len(keep) + len(files)) * CDIR
+    root_size = blocks_for(root_bytes) * BLK
+    cur += root_size // BLK
+    new_total = (cur + 3) // 4 * 4               # whole 2048-byte sectors
+    grown = new_total - fs.total
 
-    # write the files
+    img = bytearray(before)
+    img.extend(bytes(grown * BLK))
+
     for n, data in files.items():
-        blk = where[n]
-        for i in range(want_files[n]):
-            fs.set_block(blk + i)
-        fs.img[blk * BLK:blk * BLK + len(data)] = data
+        at = where[n] * BLK
+        img[at:at + len(data)] = data
 
-    # write the new root: '.', '..', the old entries, then ours
-    size = want_root * BLK
-    buf = bytearray(size)
-    buf[0:CDIR] = Entry(ATTR_DIR | ATTR_CONTIGUOUS, ".", root_at, size,
+    buf = bytearray(root_size)
+    buf[0:CDIR] = Entry(ATTR_DIR | ATTR_CONTIGUOUS, ".", root_blk, root_size,
                         DATE[1], DATE[0]).tobytes()
-    buf[CDIR:2 * CDIR] = Entry(ATTR_DIR | ATTR_CONTIGUOUS, "..", root_at, 0,
+    buf[CDIR:2 * CDIR] = Entry(ATTR_DIR | ATTR_CONTIGUOUS, "..", root_blk, 0,
                                DATE[1], DATE[0]).tobytes()
     off = 2 * CDIR
-    for e in keep:
+    for e in keep:                                # carried over byte for byte
         buf[off:off + CDIR] = e.tobytes()
         off += CDIR
     for n in sorted(files):
         buf[off:off + CDIR] = Entry(ATTR_ARCHIVE, n, where[n], len(files[n]),
                                     DATE[1], DATE[0]).tobytes()
         off += CDIR
-    fs.img[root_at * BLK:root_at * BLK + size] = buf
+    img[root_blk * BLK:root_blk * BLK + root_size] = buf
 
-    # point the boot block at it
-    fs.boot.root_blk = root_at
-    fs.img[fs.boot.drv_offset * BLK:(fs.boot.drv_offset + 1) * BLK] = \
-        fs.boot.tobytes()
+    boot = fs.boot
+    boot.sects = new_total - boot.drv_offset
+    boot.root_blk = root_blk
+    img[boot.drv_offset * BLK:(boot.drv_offset + 1) * BLK] = boot.tobytes()
 
-    # ISO9660's root record has to agree, even though TempleOS ignores it
     pvd = 16 * DVD
-    if bytes(fs.img[pvd + 1:pvd + 6]) == b"CD001":
-        rec = pvd + 156                            # root directory record
-        struct.pack_into("<I", fs.img, rec + 2, root_at)
-        struct.pack_into(">I", fs.img, rec + 6, root_at)
-        struct.pack_into("<I", fs.img, rec + 10, size)
-        struct.pack_into(">I", fs.img, rec + 14, size)
-        struct.pack_into("<I", fs.img, pvd + 80, len(fs.img) // DVD)
-        struct.pack_into(">I", fs.img, pvd + 84, len(fs.img) // DVD)
+    if bytes(img[pvd + 1:pvd + 6]) == b"CD001":
+        rec = pvd + 156
+        struct.pack_into("<I", img, rec + 2, root_blk)
+        struct.pack_into(">I", img, rec + 6, root_blk)
+        struct.pack_into("<I", img, rec + 10, root_size)
+        struct.pack_into(">I", img, rec + 14, root_size)
+        struct.pack_into("<I", img, pvd + 80, len(img) // DVD)
+        struct.pack_into(">I", img, pvd + 84, len(img) // DVD)
 
     out = pathlib.Path(a.out)
-    out.write_bytes(bytes(fs.img))
-    print(f"wrote {out}: {len(fs.img)} bytes ({len(fs.img)//DVD} x 2048)")
-    print(f"  sha256 {hashlib.sha256(bytes(fs.img)).hexdigest()}")
-    print(f"  root          block {root_at}, {want_root} blocks, "
-          f"{2 + len(keep) + len(files)} entries")
+    out.write_bytes(bytes(img))
+    print(f"wrote {out}")
+    print(f"  size        {len(before)} -> {len(img)} bytes "
+          f"({len(img)//DVD} x 2048 sectors, +{grown} x 512 blocks)")
+    print(f"  boot        sects {fs.boot.sects} -> {boot.sects}, "
+          f"root_blk {fs.boot.root_blk} -> {boot.root_blk}")
+    print(f"  root        {2 + len(keep) + len(files)} entries "
+          f"({len(keep)} carried over, {len(files)} added), {root_size} bytes")
     for n in sorted(files):
-        print(f"  {n:22} {len(files[n]):7} bytes at block {where[n]} "
-              f"({want_files[n]} blocks)")
+        print(f"  {n:22} {len(files[n]):7} bytes at block {where[n]}")
+    print(f"  sha256      {hashlib.sha256(bytes(img)).hexdigest()}")
 
 
 def cmd_verify(a):
-    """Prove the new ISO is the old ISO plus our files, and nothing else.
+    """Prove the new ISO is the old one plus our files, and nothing else.
 
-    The distro CD's subdirectories do not all follow one convention -- the
-    root stores its '.' size in bytes, while some subdirectories store a
-    forwarding entry whose size is in blocks -- so walking the whole tree is
-    not a foundation for a proof.  This does not walk.  It compares blocks:
+    Block comparison, not a tree walk -- the distro's subdirectories do not
+    all use one convention, and its tail already sits outside the bitmap.
 
-      1. every block that was in use before is byte-identical afterwards,
-         except the root's blocks and the boot block, which we rewrite;
-      2. the root still lists every name it listed before, unchanged;
-      3. our files are present, byte-identical, and sit only on blocks the
-         old bitmap called free -- so no distro file can have moved.
+      1. the first `len(before)` bytes are identical except the boot block and
+         the PVD root record, which are the two things we deliberately change;
+      2. the root lists every name it listed before, with the same block,
+         size and attributes, and file contents still compare equal;
+      3. our files are present, byte-identical, and lie entirely after the
+         old end of the image -- so nothing the distro shipped can have moved;
+      4. the El Torito catalog and stage 1 loader are untouched.
     """
     before = pathlib.Path(a.iso).read_bytes()
     after = pathlib.Path(a.out).read_bytes()
     fails = []
-    if len(before) != len(after):
-        fails.append(f"size changed: {len(before)} -> {len(after)}")
 
     fb, fa = RedSea(before), RedSea(after)
     want = src_files(a.expect)
-
-    # -- 1. used blocks unchanged ---------------------------------------
-    changed, allowed = [], set()
-    for b in range(fa.data_area, fb.total):
-        if not fb.block_used(b):
-            continue
-        if fb.img[b * BLK:(b + 1) * BLK] != fa.img[b * BLK:(b + 1) * BLK]:
-            changed.append(b)
-    old_root = fb.boot.root_blk
     old_ents, old_dot = fb.root_entries()
-    root_span = set(range(old_root, old_root + old_dot.blocks()))
-    boot_span = {fb.boot.drv_offset}
-    unexpected = [b for b in changed if b not in root_span and b not in boot_span]
-    if unexpected:
-        fails.append(f"{len(unexpected)} in-use blocks changed that are not the "
-                     f"root or the boot block: first {unexpected[0]}")
-    print(f"used blocks   {fb.total - fb.data_area - len(fb.free_runs())} in use; "
-          f"{len(changed)} changed, all root/boot: "
-          f"{set(changed) <= (root_span | boot_span)}")
+    new_ents, new_dot = fa.root_entries()
+
+    # -- 1. every old byte accounted for --------------------------------
+    changed = [i for i in range(len(before)) if before[i] != after[i]]
+    boot_start = fb.boot.drv_offset * BLK
+    boot_end = boot_start + BLK
+    pvd_start, pvd_end = 16 * DVD, 17 * DVD
+    stray = [i for i in changed
+             if not (boot_start <= i < boot_end or pvd_start <= i < pvd_end)]
+    if stray:
+        fails.append(f"{len(stray)} bytes changed outside the boot block and "
+                     f"the PVD, first at {stray[0]}")
+    print(f"old bytes     {len(changed)} changed out of {len(before)}: "
+          f"{len(changed) - len(stray)} in the boot block / PVD, {len(stray)} stray")
 
     # -- 2. the root kept everything ------------------------------------
-    new_ents, new_dot = fa.root_entries()
-    new_by_name = {e.name.upper(): e for e in new_ents}
+    new_by = {e.name.upper(): e for e in new_ents}
     kept = 0
     for e in old_ents:
         if e.name in (".", ".."):
             continue
-        m = new_by_name.get(e.name.upper())
+        m = new_by.get(e.name.upper())
         if m is None:
             fails.append(f"root entry lost: {e.name}")
-            continue
-        if (m.blk, m.size, m.attr) != (e.blk, e.size, e.attr):
-            fails.append(f"root entry changed: {e.name} "
-                         f"{e.blk}/{e.size}/{e.attr:#x} -> "
-                         f"{m.blk}/{m.size}/{m.attr:#x}")
-            continue
-        if not e.is_dir and fb.read(e) != fa.read(m):
+        elif (m.blk, m.size, m.attr) != (e.blk, e.size, e.attr):
+            fails.append(f"root entry changed: {e.name}")
+        elif not e.is_dir and fb.read(e) != fa.read(m):
             fails.append(f"root file differs: {e.name}")
-        kept += 1
-    print(f"root kept     {kept} of {len(old_ents) - 2} entries, unchanged")
+        else:
+            kept += 1
+    print(f"root kept     {kept} of {len(old_ents) - 2} entries unchanged, "
+          f"same block, size and attributes")
 
-    # -- 3. our files, on blocks that were free -------------------------
+    # -- 3. our files, past the old end ---------------------------------
     for n, data in want.items():
-        e = new_by_name.get(n)
+        e = new_by.get(n)
         if e is None:
             fails.append(f"missing {n}")
             continue
         if fa.read(e) != data:
             fails.append(f"{n} differs ({e.size} vs {len(data)} bytes)")
-        span = range(e.blk, e.blk + e.blocks())
-        if any(fb.block_used(b) for b in span):
-            fails.append(f"{n} landed on blocks that were in use")
-        if not all(fa.block_used(b) for b in span):
-            fails.append(f"{n}: new blocks not marked used")
-    print(f"added         {len(want)} files, all on blocks that were free")
+        if e.blk * BLK < len(before):
+            fails.append(f"{n} was written inside the old image")
+        if e.blk >= fa.total:
+            fails.append(f"{n} points past the end of the filesystem")
+    print(f"added         {len(want)} files, all past the old end "
+          f"({len(before) // DVD} sectors), all readable")
 
-    # -- 4. no two entries share a block --------------------------------
-    owner = {}
-    for e in new_ents:
-        if e.is_dir and e.size == 0:
-            continue
-        for b in range(e.blk, e.blk + e.blocks()):
-            if b in owner:
-                fails.append(f"block {b}: {owner[b]} and {e.name}")
-                break
-            owner[b] = e.name
-    print(f"overlap       {len(fails)} problems so far")
-
-    # -- 5. the boot path and shell are intact --------------------------
+    # -- 4. the boot path is intact -------------------------------------
     cat = after[ELTORITO_SECTOR * DVD:STAGE1_SECTOR * DVD]
-    if cat[0] != 0x01 or cat[30:32] != b"\x55\xaa":
-        fails.append("El Torito catalog damaged")
+    if cat != before[ELTORITO_SECTOR * DVD:STAGE1_SECTOR * DVD]:
+        fails.append("El Torito catalog changed")
     if struct.unpack_from("<I", cat, 40)[0] != STAGE1_SECTOR:
         fails.append("El Torito no longer loads sector 21")
-    st1 = after[STAGE1_SECTOR * DVD:22 * DVD]
-    blk_lo, = struct.unpack_from("<I", st1, 0)
+    st1_b, st1_a = before[STAGE1_SECTOR * DVD:22 * DVD], after[STAGE1_SECTOR * DVD:22 * DVD]
+    if st1_b != st1_a:
+        fails.append("stage 1 loader changed")
+    blk_lo, = struct.unpack_from("<I", st1_a, 0)
     if blk_lo != fa.boot.drv_offset // 4:
-        fails.append("stage 1 loader does not point at the RedSea block")
-    if st1 != before[STAGE1_SECTOR * DVD:22 * DVD]:
-        fails.append("stage 1 loader itself changed")
-    print(f"boot path     catalog -> sector {struct.unpack_from('<I', cat, 40)[0]}, "
-          f"stage 1 -> block {blk_lo}, loader unchanged")
+        fails.append("stage 1 does not point at the RedSea block")
+    print(f"boot path     catalog sector {struct.unpack_from('<I', cat, 40)[0]}, "
+          f"stage 1 -> block {blk_lo}, both unchanged")
 
-    shell = [i for i in range(STAGE1_SECTOR * DVD)
-             if before[i] != after[i] and not (16 * DVD <= i < 17 * DVD)]
-    if shell:
-        fails.append(f"{len(shell)} bytes changed outside the PVD")
-    pvd_diff = sum(1 for i in range(16 * DVD, 17 * DVD) if before[i] != after[i])
-    print(f"iso shell     {pvd_diff} bytes in the PVD (root record + size), "
-          f"{len(shell)} anywhere else")
-
+    # -- 5. the boot block's numbers ------------------------------------
+    print(f"boot block    sects {fb.boot.sects} -> {fa.boot.sects}, "
+          f"root_blk {fb.boot.root_blk} -> {fa.boot.root_blk}, "
+          f"bitmap {fb.boot.bitmap_sects} unchanged: "
+          f"{fa.boot.bitmap_sects == fb.boot.bitmap_sects}")
+    if fa.boot.bitmap_sects not in (fb.boot.bitmap_sects,):
+        fails.append("bitmap size changed")
     if new_dot.size % CDIR:
         fails.append("root '.' size is not a whole number of entries")
     print(f"root          '.' says {new_dot.size} bytes = "
           f"{new_dot.size // CDIR} entries; {len(new_ents)} present")
+    if fa.total != fa.boot.sects + fa.boot.drv_offset:
+        fails.append("sects does not cover the image")
 
     for f in fails[:25]:
         print("FAIL " + f)
