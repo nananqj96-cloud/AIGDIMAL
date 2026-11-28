@@ -1,0 +1,428 @@
+name: build
+
+# Two binaries from one tree:
+#   KIC8462852.exe    the pure edition -- no disk code at all, published
+#   KIC8462852DX.exe  the destructive edition -- MBR + bugcheck, artifact only
+# plus the boot sector and a bootable image of it.
+
+on:
+  push:
+    branches: [ "main", "arena/**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CXX: x86_64-w64-mingw32-g++
+  RC:  x86_64-w64-mingw32-windres
+
+jobs:
+  build:
+    name: build KIC8462852
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 \
+            g++-mingw-w64-i686 binutils-mingw-w64-i686 binutils nasm
+
+      - name: generate the Windows 666 artwork header
+        run: |
+          # art.h is generated from assets/*.png rather than tracked, so the
+          # 2.7 MB of C cannot drift out of step with the images it came from
+          python3 tools/assets.py
+          ls -l src/win666/art.h
+
+      - name: assemble boot sector and bootable image
+        run: |
+          mkdir -p build
+          # mkmbr.py drives as/ld; nasm is installed above for anyone who wants
+          # to reassemble boot.asm by hand, but the build does not depend on it
+          python3 src/boot/mkmbr.py --inc build/mbr_blob.h \
+            --img build/kic8462852-boot.img --bin build/boot.bin
+          # the *sector* must be 512 bytes with the signature at 510 and an
+          # empty partition table area; the *image* keeps its protective MBR
+          # entry, which is checked separately below
+          python3 - <<'PY'
+          s = open("build/boot.bin","rb").read()
+          assert len(s) == 512, len(s)
+          assert s[510:] == b"\x55\xaa", s[510:]
+          assert not any(s[440:510]), "sector: partition table area not zero"
+          img = open("build/kic8462852-boot.img","rb").read(4096)
+          assert img[512:520] == b"EFI PART", "image: no GPT header at LBA 1"
+          assert img[446+4] == 0xEE, "image: no protective MBR entry"
+          print("sector ok: 512 bytes, 0x55AA at 510, table empty")
+          print("image  ok: protective MBR 0xEE, GPT header at LBA 1")
+          PY
+          objdump -D -b binary -m i8086 --adjust-vma=0x7C00 build/kic8462852-boot.img \
+            | head -40 > build/boot_disassembly.txt
+
+      - name: build pure edition
+        run: |
+          $RC src/kic8462852.rc -O coff -o build/pure.res
+          $CXX -std=c++17 -O2 -mwindows -Wall -Wextra -Wno-unused-parameter \
+            -static -static-libgcc -static-libstdc++ -Isrc \
+            -Wl,--subsystem,windows \
+            src/kic8462852.cpp build/pure.res \
+            -o build/KIC8462852.exe \
+            -lgdi32 -luser32 -lwinmm -lmsimg32
+
+      - name: test the auditor
+        run: |
+          # an audit that crashes or passes everything is worse than none: it
+          # turns a red build green. this shipped once -- an edit deleted a list
+          # and every destructive build died on a NameError after printing
+          # "no Vista+ export".
+          python3 tools/test_audit.py
+
+      - name: check Windows 666 without Windows
+        run: |
+          # two gates that need no cross compiler:
+          #   1. the story: replay every transition and assert the rules
+          #   2. the payload: type-check the Windows half against a shim, so a
+          #      typo is a 5 second failure instead of a round trip
+          mkdir -p build
+          g++ -std=c++17 -O2 -I src -I tools tools/win666story.cpp \
+            -o build/win666story
+          ./build/win666story | tee build/win666-story.txt
+
+          g++ -std=c++17 -I tools/posix -I src -I tools \
+            -fsyntax-only tools/check_win666.cpp
+          g++ -std=c++17 -I tools/posix -I src -I tools -I build -I src/xp \
+            -fsyntax-only src/xp/main_xp.cpp
+          echo "::notice title=win666::story assertions pass, payload type-checks"
+
+      - name: render Windows 666 frames
+        run: |
+          # every scene is rasterised by the same drawing code the exe uses, so
+          # a frame that is wrong here is wrong on the screen
+          g++ -std=c++17 -O2 -I src -I tools tools/win666preview.cpp \
+            tools/pngwrite.cpp -o build/w666prev
+          ./build/w666prev build/win666 | tee build/win666-report.txt
+          # every frame on one sheet, so the whole show can be looked at once
+          python3 tools/sheet.py build/win666 build/win666/sheet.png
+          ls -l build/win666/sheet.png
+
+      - name: check the XP bundle is current
+        run: python3 tools/bundle_xp.py --check
+
+      - name: check the XP manifest asks for administrator
+        run: |
+          if grep -qi 'requestedExecutionLevel' src/kic8462852dx_xp.manifest &&
+             grep -qi 'requireAdministrator'   src/kic8462852dx_xp.manifest; then
+            echo "::notice::xp manifest requests administrator (asm.v2 trustInfo)"
+          else
+            echo "::error title=xp manifest::no requestedExecutionLevel in src/kic8462852dx_xp.manifest"
+            exit 1
+          fi
+
+      - name: assemble the XP boot sector
+        run: |
+          # CHS-first variant of the same sector, for BIOSes that implement
+          # INT 13h AH=42h badly
+          python3 src/boot/mkmbr.py --asm src/xp/xpboot.asm \
+            --inc src/xp/deps/mbr_blob.h --img build/kic8462852-boot-xp.img \
+            --bin build/boot-xp.bin
+          python3 - <<'PY'
+          s = open("build/boot-xp.bin","rb").read()
+          assert len(s) == 512 and s[510:] == b"\x55\xaa"
+          assert not any(s[440:510])
+          print("xp sector ok: 512 bytes, 0x55AA at 510")
+          PY
+
+      - name: build XP edition (i386, subsystem 5.1)
+        run: |
+          set -o pipefail
+          mkdir -p build/xp
+          # surface compiler errors as annotations: this sandbox cannot read
+          # step logs back, only annotations
+          trap 'if [ -s build/xp/build.log ]; then
+                  while IFS= read -r l; do
+                    case "$l" in *error*) echo "::error title=xp build::$l";; esac
+                  done < build/xp/build.log
+                fi' ERR
+          # -m32 on the x86_64 target is not a 32-bit toolchain: that needs the
+          # i686 package, which is why the XP build uses i686-* explicitly
+          i686-w64-mingw32-g++ --version | head -1
+          i686-w64-mingw32-windres src/kic8462852dx_xp.rc \
+            -O coff -o build/xp/dx_xp.res
+          # compile and link in two steps: the object file is what proves the
+          # image cannot have smuggled in a Vista-only dependency
+          i686-w64-mingw32-g++ -std=c++17 -O2 -mwindows \
+            -Wall -Wextra -Wno-unused-parameter \
+            -Isrc/xp/deps -Isrc/xp -Isrc -Ibuild \
+            -c src/xp/main_xp.cpp -o build/xp/main_xp.o \
+            2>&1 | tee build/xp/build.log
+          i686-w64-mingw32-g++ -mwindows \
+            -static -static-libgcc -static-libstdc++ \
+            -Wl,--subsystem,windows \
+            -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1 \
+            build/xp/main_xp.o build/xp/dx_xp.res \
+            -o build/xp/KIC8462852DX-xp.exe \
+            -lgdi32 -luser32 -lwinmm -lmsimg32 -ladvapi32 \
+            2>&1 | tee -a build/xp/build.log
+          # mingw-i686 stamps OS version 4.0 and ignores the linker flag; XP
+          # wants 5.x, so the field is set in the image
+          python3 tools/set_subsystem.py build/xp/KIC8462852DX-xp.exe 5 1
+          file build/xp/KIC8462852DX-xp.exe
+
+      - name: prove the XP edition can load on XP
+        run: |
+          # The object file is where a Vista-only dependency is visible before
+          # it becomes a load failure on somebody's XP machine:
+          #   "The procedure entry point InitializeConditionVariable could not
+          #    be located in the dynamic link library KERNEL32.dll."
+          # That is libstdc++'s thread-safe static-init guard, which is built on
+          # condition variables. It arrives by accident, from one function-local
+          # static of a non-trivial type.
+          i686-w64-mingw32-nm -u build/xp/main_xp.o > build/xp/undefined.txt
+          python3 tools/xp_symbols.py build/xp/main_xp.o \
+            | tee build/xp/xp-symbols.txt
+          echo
+          # the symbol that broke the XP build, looked for by name in the linked
+          # image and in every object that went into it. it must not be there:
+          # a static import of it is a load failure before WinMain.
+          python3 - <<'PY'
+          import subprocess, sys
+          exe = "build/xp/KIC8462852DX-xp.exe"
+          names = ["InitializeConditionVariable", "SleepConditionVariableCS",
+                   "SleepConditionVariableSRW", "WakeConditionVariable",
+                   "WakeAllConditionVariable", "InitializeSRWLock",
+                   "InitOnceExecuteOnce", "__cxa_guard_acquire",
+                   "__cxa_guard_release"]
+          d = open(exe, "rb").read()
+          found = [n for n in names if n.encode() in d]
+          for n in names:
+              print("  %-30s %s" % (n, "PRESENT" if n.encode() in d else "absent"))
+          # the import table is the authoritative view, not the string table:
+          # a name can appear in a message box and be harmless
+          out = subprocess.run(["i686-w64-mingw32-objdump", "-p", exe],
+                               capture_output=True, text=True).stdout
+          imp = [l.strip().split()[-1] for l in out.splitlines()
+                 if l.strip() and len(l.split()) >= 2
+                 and l.startswith("\t") and not l.strip().startswith(("DLL", "vma"))]
+          bad = [n for n in names if n in imp]
+          if bad or found:
+              print("::error title=xp imports::a Vista-only symbol is referenced: "
+                    + ", ".join(sorted(set(bad + found))))
+              sys.exit(1)
+          print("::notice title=xp imports::no condition variable, SRW, once or "
+                "cxa_guard symbol in the image")
+          PY
+
+      - name: audit the XP edition
+        run: |
+          # i386, GUI, subsystem 5.1, and the same disk API inventory.
+          # every check reports through an annotation, because the only thing
+          # this sandbox can read back from a failed run is the annotations.
+          python3 - <<'PY'
+          import struct, sys, traceback
+          d = open("build/xp/KIC8462852DX-xp.exe","rb").read()
+          e = struct.unpack_from("<I", d, 0x3C)[0]
+          machine = struct.unpack_from("<H", d, e + 4)[0]
+          opt = e + 24
+          magic = struct.unpack_from("<H", d, opt)[0]
+          major, minor = struct.unpack_from("<HH", d, opt + 40)
+          sub = struct.unpack_from("<H", d, opt + 68)[0]
+          print("header: machine=%04x magic=%03x sub=%d osver=%d.%d size=%d"
+                % (machine, magic, sub, major, minor, len(d)))
+          bad = []
+          if machine != 0x14C: bad.append("machine %04x, want 014c (i386)" % machine)
+          if sub != 2:         bad.append("subsystem %d, want 2 (GUI)" % sub)
+          if major != 5:       bad.append("osver %d.%d, want 5.x" % (major, minor))
+          if bad:
+              for b in bad:
+                  print("::error title=xp header::" + b)
+              sys.exit(1)
+          print("::notice title=xp header::i386, GUI, subsystem %d.%d" % (major, minor))
+          PY
+          python3 tools/audit_imports.py --dx build/xp/KIC8462852DX-xp.exe \
+            > build/xp/audit-xp.txt 2>&1 || {
+            while IFS= read -r line; do echo "::error title=xp import audit::$line"; done \
+              < build/xp/audit-xp.txt
+            exit 1
+          }
+          cat build/xp/audit-xp.txt
+
+      - name: prove Windows 666 is inside the exe
+        run: |
+          # the payload is wide strings, so every check is UTF-16LE. this is the
+          # only way to see the shipped binary from a sandbox with no egress:
+          # if a string is missing here it is missing on the screen.
+          python3 - <<'PY'
+          import sys
+          d = open("build/xp/KIC8462852DX-xp.exe", "rb").read()
+          want = [
+              "Windows 666 Setup",
+              "windowsinstaller.exe was not found",
+              "continue using windows666.exe?",
+              "do you want to trash",
+              "do you want to see my story?",
+              "open the door...",
+              "are you gonna sleep tonight?",
+              "look behind you",
+              "clickme.exe",
+              "notes.exe",
+              "the door",
+              "6:66",
+              "my computer",
+          ]
+          missing = [w for w in want if w.encode("utf-16-le") not in d]
+          for w in want:
+              print("  %-42s %s" % (w, "yes" if w.encode("utf-16-le") in d else "MISSING"))
+          if missing:
+              for m in missing:
+                  print("::error title=win666 payload::%r is not in the exe" % m)
+              sys.exit(1)
+          if len(d) < 900000:
+              print("::error title=win666 payload::exe is only %d bytes, the payload "
+                    "does not look linked in" % len(d))
+              sys.exit(1)
+          print("::notice title=win666 payload::all %d markers present, %d bytes"
+                % (len(want), len(d)))
+          PY
+
+      - name: build destructive edition
+        run: |
+          $RC src/kic8462852dx.rc -O coff -o build/dx.res
+          $CXX -std=c++17 -O2 -mwindows -Wall -Wextra -Wno-unused-parameter \
+            -static -static-libgcc -static-libstdc++ -Isrc -Ibuild \
+            -Wl,--subsystem,windows \
+            src/main_dx.cpp build/dx.res \
+            -o build/KIC8462852DX.exe \
+            -lgdi32 -luser32 -lwinmm -lmsimg32 -ladvapi32
+          ls -l build/KIC8462852DX.exe
+
+      - name: show the manifest is in the image
+        run: |
+          # requireAdministrator has to be inside the exe, or UAC never happens.
+          # a missing .res does not fail the link, so this is checked explicitly.
+          strings -a build/KIC8462852DX.exe | grep -qi "requireAdministrator" \
+            && echo "::notice::x64 manifest: requireAdministrator present" \
+            || { echo "::error title=manifest::x64 exe has no requireAdministrator"; exit 1; }
+          strings -a build/xp/KIC8462852DX-xp.exe | grep -qi "KIC 8462852 DX" \
+            && echo "::notice::xp manifest: present" \
+            || { echo "::error title=manifest::xp exe has no manifest"; exit 1; }
+
+      - name: audit both binaries
+        run: |
+          python3 tools/audit_imports.py build/KIC8462852.exe      | tee build/audit-pure.txt
+          python3 tools/audit_imports.py --dx build/KIC8462852DX.exe | tee build/audit-dx.txt
+          {
+            echo "### Import audit"
+            echo '```'
+            cat build/audit-pure.txt
+            echo
+            cat build/audit-dx.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: render payload preview sheet
+        run: |
+          g++ -std=c++17 -O2 -I src tools/preview.cpp -o preview
+          mkdir -p build/preview
+          ./preview build/preview 640 380 | tee build/preview/report.txt
+
+      - name: checksums
+        run: |
+          cd build
+          sha256sum KIC8462852.exe KIC8462852DX.exe kic8462852-boot.img \
+                    xp/KIC8462852DX-xp.exe kic8462852-boot-xp.img > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: upload XP edition
+        uses: actions/upload-artifact@v4
+        with:
+          name: KIC8462852DX-windows-xp
+          path: |
+            build/xp/KIC8462852DX-xp.exe
+            build/kic8462852-boot-xp.img
+            build/boot-xp.bin
+            build/xp/audit-xp.txt
+            build/win666/sheet.png
+            build/win666-story.txt
+            build/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: upload destructive edition
+        uses: actions/upload-artifact@v4
+        with:
+          name: KIC8462852DX-windows-x64
+          path: |
+            build/KIC8462852DX.exe
+            build/kic8462852-boot.img
+            build/mbr_blob.h
+            build/boot.bin
+            build/boot_disassembly.txt
+            build/audit-dx.txt
+            build/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: upload pure edition
+        uses: actions/upload-artifact@v4
+        with:
+          name: KIC8462852-windows-x64
+          path: |
+            build/KIC8462852.exe
+            build/audit-pure.txt
+            build/preview/contact_sheet.png
+            build/preview/report.txt
+            build/SHA256SUMS.txt
+          if-no-files-found: error
+
+      # the pure edition plus the XP destructive build are published: an
+      # artifact link requires a signed-in download, so it is not a link you can
+      # hand to anyone. the x64 destructive build stays artifact-only.
+      - name: publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: KIC 8462852 - build ${{ github.run_number }}
+          body: |
+            **KIC8462852.exe** - Windows x64, single file, statically linked.
+            GDI-ware for a YouTube video: ~60 seconds of bytebeat and desktop
+            graffiti, then it stops.
+
+            **Flashing lights - do not run if you are photosensitive or epileptic.**
+
+            Both editions run **Windows 666**: five serious warnings, then the
+            boot sector is overwritten, then a fake Windows installer that turns
+            red at 50 % and asks about a missing file, a cursed desktop with
+            `notes.exe` and a door in the start menu, and finally `clickme.exe`,
+            which drags My Computer into the Recycle Bin and ends in a bugcheck.
+            `sheet.png` on this page is fifteen real frames of it, drawn by the
+            same code the exe runs.
+
+            **KIC8462852DX-xp.exe** (i386, subsystem 5.1, Windows XP / 2000) is
+            here as a release asset. Same flow as the x64 build, with the two
+            XP-forced differences: no UAC (start it as an administrator, it says
+            so if you are not) and no real bugcheck (it ends with a forced
+            shutdown/reboot instead). It also offers to copy the raw disk to the
+            next drive letter before it touches anything.
+
+            **KIC8462852DX.exe** is not on this page. The destructive edition
+            (boot sector overwrite, forced bugcheck) is attached to the workflow
+            run as an artifact instead: it needs a virtual machine with a
+            snapshot, and it is not something to hand out by link.
+
+            The boot sector it writes is published here too, as source and as a
+            bootable image: `src/boot/boot.asm` draws the arena.ai pillar in VGA
+            text memory before any operating system exists.
+          files: |
+            build/KIC8462852.exe
+            build/xp/KIC8462852DX-xp.exe
+            build/kic8462852-boot-xp.img
+            build/kic8462852-boot.img
+            build/preview/contact_sheet.png
+            build/preview/report.txt
+            build/win666/sheet.png
+            build/win666-report.txt
+            build/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

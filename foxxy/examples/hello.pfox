@@ -1,0 +1,9 @@
+# hello.pfox -- the program from the first tutorial tab
+createwindow name:player w:640 h:400 title:My Player
+  inside:player label=greeting
+    text:Welcome to foxxyOS
+  inside:player button=press
+    at:20,60
+    ifclick:custompopup
+      custompopupcontent:name = "Hello"
+      custompopupcontent:insidetext = "you clicked press."

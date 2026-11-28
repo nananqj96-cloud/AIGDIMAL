@@ -1,0 +1,11 @@
+# note.pfox -- the smallest thing worth calling an app.
+# It opens, it says something, and it closes when you click Done.
+createwindow name:note w:420 h:260 title:Quick Note
+  inside:note label=heading text:foxxyOS
+    at:20,20
+  inside:note label=body text:Six widgets. No brackets. No semicolons.
+    at:20,52
+  inside:note button=done
+    at:20,190 size:120,32
+    text:Done
+    ifclick:close

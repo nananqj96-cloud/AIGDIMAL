@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>foxxyOS — TempleOS, dark, with a language that cannot crash it</title>
+<style>
+:root{--bg:#14161A;--deep:#0B0D10;--panel:#272B33;--edge:#33383F;--txt:#E6E9EF;
+--dim:#8A919C;--amber:#FF9E3D;--cyan:#63D8E8;--green:#9BD37F;--red:#E86A5C;--purple:#4A2A5E}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);
+font:16px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+a{color:var(--cyan)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+header{padding:56px 0 24px;text-align:center}
+header img{width:120px;height:120px;border-radius:24px}
+h1{font-size:38px;margin:18px 0 6px;letter-spacing:-.5px}
+h1 span{color:var(--amber)}
+.sub{color:var(--dim);max-width:660px;margin:0 auto 22px}
+h2{font-size:15px;letter-spacing:.18em;text-transform:uppercase;color:var(--amber);
+margin:52px 0 14px;border-bottom:1px solid var(--edge);padding-bottom:8px}
+h3{color:var(--cyan);font-size:17px;margin:26px 0 4px}
+h4{margin:0 0 8px;font-size:14px;color:var(--txt);font-weight:600}
+.intro{color:var(--dim);margin:0 0 12px;font-size:14px}
+pre{margin:0;white-space:pre-wrap;word-break:break-word}
+.code{background:var(--deep);border:1px solid var(--edge);border-left:3px solid var(--amber);
+border-radius:6px;padding:12px 14px;font-size:13.5px;color:var(--txt);overflow:auto}
+.out{background:#0B0D10;border:1px solid var(--edge);border-radius:6px;padding:10px 14px;
+margin-top:8px;font-size:12.5px;color:var(--dim);overflow:auto}
+details.entry{border:1px solid var(--edge);border-radius:6px;margin:8px 0;background:var(--panel)}
+details.entry summary{cursor:pointer;padding:10px 14px;color:var(--txt);font-size:14px}
+details.entry pre{padding:0 14px 14px;font-size:13px;color:var(--dim)}
+details.entry pre.ref{color:var(--green)}
+.shots{display:grid;gap:14px;grid-template-columns:1fr 1fr}
+.shots figure{margin:0;border:1px solid var(--edge);border-radius:8px;overflow:hidden;background:#000}
+.shots img{width:100%;display:block}
+.shots figcaption{padding:8px 12px;font-size:12.5px;color:var(--dim);background:var(--panel)}
+.two{display:grid;gap:16px;grid-template-columns:1fr 1fr}
+.two h4{color:var(--amber)} .two h4 + pre{border-left-color:var(--cyan)}
+.ok{color:var(--green);font-weight:400;font-size:12px} .bad{color:var(--red);font-size:12px}
+.ex{margin:16px 0 24px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:26px 0}
+.stat{background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:14px;text-align:center}
+.stat b{display:block;font-size:24px;color:var(--amber)}
+.stat span{font-size:11.5px;color:var(--dim);letter-spacing:.06em}
+.note{background:var(--panel);border:1px solid var(--edge);border-left:3px solid var(--purple);
+border-radius:6px;padding:14px 16px;color:var(--dim);font-size:14px}
+.honest li{margin:8px 0;color:var(--dim)}
+.honest b{color:var(--txt)}
+footer{padding:56px 0 80px;color:var(--dim);font-size:13px;text-align:center}
+@media(max-width:760px){.shots,.two,.stats{grid-template-columns:1fr}h1{font-size:28px}}
+</style></head><body>
+<div class="wrap">
+
+<header>
+  <img src="__IMG:logo" alt="foxxyOS">
+  <h1>foxxy<span>OS</span></h1>
+  <p class="sub">TempleOS, dark edition — with <b>pfox</b>, a language small enough to
+  read out loud and safe enough that a mistake is a sentence, not a dead machine.
+  HolyC is still there, with an editor of its own. One UI, two languages.</p>
+  <div class="stats">
+    <div class="stat"><b>4</b><span>WORDS THAT OPEN</span></div>
+    <div class="stat"><b>6</b><span>WIDGETS</span></div>
+    <div class="stat"><b>11</b><span>PROPERTIES</span></div>
+    <div class="stat"><b>4</b><span>ACTIONS</span></div>
+  </div>
+</header>
+
+<h2>the whole language is this page</h2>
+<pre class="code">createwindow name:hello w:400 h:300 title:Hello
+  inside:hello label=greeting text:Welcome to foxxyOS
+  inside:hello button=press text:Press me
+    ifclick:custompopup
+      custompopupcontent:name = "hello"
+      custompopupcontent:insidetext = "you clicked the button."</pre>
+<p class="intro">No brackets. No semicolons. No types. Indentation says what belongs to
+what, <code>:</code> and <code>=</code> mean the same thing, and a name is a name.</p>
+
+<h2>what it looks like</h2>
+<div class="shots">
+  <figure><img src="__IMG:desktop" alt="the dark desktop"><figcaption>the desktop: taskbar, the mark, the welcome card, the start button</figcaption></figure>
+  <figure><img src="__IMG:editor" alt="the pfox editor"><figcaption>PFoxEd — the status bar is the compiler, and here it agrees</figcaption></figure>
+  <figure><img src="__IMG:editor_holyc" alt="the HolyC editor"><figcaption>HolyCEd — same chrome, same colouring, the machine's own language</figcaption></figure>
+  <figure><img src="__IMG:toggle" alt="switching back"><figcaption>the toggle: the normal TempleOS desktop is always one key away</figcaption></figure>
+</div>
+<p class="intro">These are rendered by <code>foxxy/tools/mockui.cpp</code> from the same
+palette and the same layout constants the HolyC uses, and gate 4 fails if the theme
+and the render ever disagree.</p>
+
+<h2>the two languages, side by side</h2>
+<p class="intro">pfox is not a replacement for HolyC. It is the low-stakes door: the
+editor runs it as data, so nothing you type can stop the machine. The right-hand
+column is not written for this page — it is the source foxxyOS runs, and it is most
+of what has to exist before a window can draw a single coloured word.</p>
+<div class="two">
+<div><h4>pfox — the whole program</h4><pre class="code"># hello.pfox -- the program from the first tutorial tab
+createwindow name:player w:640 h:400 title:My Player
+  inside:player label=greeting
+    text:Welcome to foxxyOS
+  inside:player button=press
+    at:20,60
+    ifclick:custompopup
+      custompopupcontent:name = "Hello"
+      custompopupcontent:insidetext = "you clicked press."</pre></div>
+<div><h4>HolyC — what a window is made of</h4><pre class="code">U0 FoxText(CDC *dc,I64 x,I64 y,I64 color,U8 *fmt,...)
+{//GrPrint colours through a $$FG tag rather than an argument, so wrap it.
+  U8 *buf=StrPrintJoin(NULL,fmt,argc,argv);
+  U8 *tag=MStrPrint("$$FG,%d$$%s$$FG$$",color,buf);
+  GrPrint(dc,x,y,"%s",tag);
+  Free(tag);
+  Free(buf);
+}</pre></div>
+</div>
+<pre class="out">OK  hello.pfox             1 window(s)
+      win player     640x400 at -1,-1  2 widget(s)
+        label    greeting src= text=Welcome to foxxyOS acts=0
+        button   press    src= text=press acts=1</pre>
+
+<h2>every example, compiled just now</h2>
+<p class="intro">These are not screenshots of examples. The page was built by running
+each file through the same compiler the editors use and printing what came back, so
+if the language and this page ever disagreed, this section would say so.</p>
+<div class="ex"><h4>hello.pfox <span class="ok">compiles</span></h4><pre class="code"># hello.pfox -- the program from the first tutorial tab
+createwindow name:player w:640 h:400 title:My Player
+  inside:player label=greeting
+    text:Welcome to foxxyOS
+  inside:player button=press
+    at:20,60
+    ifclick:custompopup
+      custompopupcontent:name = "Hello"
+      custompopupcontent:insidetext = "you clicked press."</pre><pre class="out">OK  hello.pfox             1 window(s)
+      win player     640x400 at -1,-1  2 widget(s)
+        label    greeting src= text=Welcome to foxxyOS acts=0
+        button   press    src= text=press acts=1</pre></div>
+<div class="ex"><h4>media.pfox <span class="ok">compiles</span></h4><pre class="code"># media.pfox -- a player in nine lines, including its own dialog
+createwindow name:player w:640 h:520 title:My Player
+  inside:player image=screen src:frame.png
+    at:0,0 size:640,400
+  inside:player button=next
+    at:20,420 size:120,32
+    text:Next
+    ifclick:custompopup
+      custompopupcontent:name = "Next"
+      custompopupcontent:insidetext = "there is no next one."</pre><pre class="out">OK  media.pfox             1 window(s)
+      win player     640x520 at -1,-1  2 widget(s)
+        image    screen   src=frame.png text=screen acts=0
+        button   next     src= text=Next acts=1</pre></div>
+<div class="ex"><h4>note.pfox <span class="ok">compiles</span></h4><pre class="code"># note.pfox -- the smallest thing worth calling an app.
+createwindow name:note w:420 h:260 title:Quick Note
+  inside:note label=heading text:foxxyOS
+    at:20,20
+  inside:note label=body text:Six widgets. No brackets. No semicolons.
+    at:20,52
+  inside:note button=done
+    at:20,190 size:120,32
+    text:Done
+    ifclick:close</pre><pre class="out">OK  note.pfox              1 window(s)
+      win note       420x260 at -1,-1  3 widget(s)
+        label    heading  src= text=foxxyOS acts=0
+        label    body     src= text=Six widgets. No brackets. No semicolons. acts=0
+        button   done     src= text=Done acts=1</pre></div>
+
+<h2>the tutorial, both of them</h2>
+<p class="intro">Fourteen tabs, fifty-one entries. This is the text the F1 key shows
+inside foxxyOS, printed from the same table the tests verify — so the page cannot
+promise a command the language does not have.</p>
+<div class="two">
+<div><h4>pfox — 7 tabs</h4>
+
+<section class="tab"><h3>1. start here</h3><p class="intro">About 20 minutes. At the end you will have a window with a button that says something back.</p>
+<details class="entry"><summary>a program is a list of lines</summary><pre class="prose">Every line does exactly one thing. There are no brackets and no semicolons. If you can describe what you want out loud, you can write it:
+
+  createwindow name:hello
+
+That is a whole program. Press RUN and you get a window.</pre></details>
+<details class="entry"><summary>words before the colon</summary><pre class="prose">Every line starts with a word that says WHAT, then a colon, then the DETAIL:
+
+  createwindow name:hello
+  ^ the what    ^ the detail
+
+You can use = instead of : if it feels more natural. foxxy does not mind.</pre></details>
+<details class="entry"><summary>showing is indentation</summary><pre class="prose">A line that is indented belongs to the line above it. That is how you say "this button is inside this window":
+
+  createwindow name:hello
+    inside:hello button=ok
+
+Two spaces is enough. A tab counts as two spaces.</pre></details>
+<details class="entry"><summary>your first program</summary><pre class="prose">  createwindow name:hello w:400 h:300
+    inside:hello label=greeting text:Welcome to foxxyOS
+    inside:hello button=press
+      ifclick:popup
+
+Read it out loud: create a window called hello, 400 by 300. Inside it, put a label called greeting that says Welcome to foxxyOS. Inside it, put a button called press, and if somebody clicks it, show a popup.
+
+If you can read that out loud, you can already write pfox.</pre></details>
+</section>
+
+<section class="tab"><h3>2. windows</h3><p class="intro">Ten minutes. Windows are the boxes on the desktop.</p>
+<details class="entry"><summary>making one</summary><pre class="prose">  createwindow name:app
+
+The name is how you talk about the window later. It is one word, no spaces. Two windows cannot have the same name -- foxxy will tell you on the line where it happened.</pre></details>
+<details class="entry"><summary>size and place</summary><pre class="prose">  createwindow name:app w:500 h:400
+  createwindow name:app w:500 h:400 x:100 y:60
+
+w: and h: are in pixels. Leave out x: and y: and the desktop places the window for you, which is usually what you want.</pre></details>
+<details class="entry"><summary>the title</summary><pre class="prose">  createwindow name:app title:My Program
+
+name: is for code, title: is for humans. If you only give a name, the title is the same word, capitalised by the window manager.</pre></details>
+<details class="entry"><summary>two windows</summary><pre class="prose">  createwindow name:one w:300 h:200
+  createwindow name:two w:300 h:200
+
+Each one is its own box. They do not talk to each other unless you make them, which is the point of keeping things simple.</pre></details>
+</section>
+
+<section class="tab"><h3>3. putting things in them</h3><p class="intro">Fifteen minutes. Widgets are what live inside a window.</p>
+<details class="entry"><summary>the inside line</summary><pre class="prose">  createwindow name:app
+  inside:app button=ok
+
+inside: names its window on the same line. That means a widget can never land in the wrong window by accident -- the most common beginner bug in every other layout language simply cannot happen here.</pre></details>
+<details class="entry"><summary>the six widgets</summary><pre class="prose">  inside:app button=ok        a button you can click
+  inside:app label=hi        words that cannot be clicked
+  inside:app textbox=name    a box you can type in
+  inside:app image=p src:cat.png     a picture
+  inside:app video=v src:film.avi    a film
+  inside:app 3d=cube         a spinning shape
+
+Six. That is the whole list. You can build anything out of six.</pre></details>
+<details class="entry"><summary>changing the words</summary><pre class="prose">  inside:app label=greeting
+    text:Good morning
+
+For a label or a button, text: is what it says. The name is only for you; the text is what the person sees.</pre></details>
+<details class="entry"><summary>where it sits</summary><pre class="prose">  inside:app button=ok
+    at:20,40
+    size:120,30
+
+at: is x,y in pixels from the top-left corner of the window. size: is width,height. Leave them out and widgets stack themselves neatly, which is fine for a first program.</pre></details>
+</section>
+
+<section class="tab"><h3>4. making it do something</h3><p class="intro">Ten minutes. This is the tab that makes your programs real.</p>
+<details class="entry"><summary>ifclick</summary><pre class="prose">  inside:app button=ok
+    ifclick:popup
+
+ifclick goes UNDER a button, because it is a thing that button does. It is the only trigger in pfox, and it covers everything.</pre></details>
+<details class="entry"><summary>the four things it can do</summary><pre class="prose">  ifclick:popup          show a simple popup
+  ifclick:custompopup    show the popup you wrote yourself
+  ifclick:close          close the window
+  ifclick:run other     open another program
+
+run takes a program name, so  ifclick:run menu  opens menu.pfox.</pre></details>
+<details class="entry"><summary>a program that closes itself</summary><pre class="prose">  createwindow name:app w:300 h:200
+    inside:app label=hi text:click the button
+    inside:app button=bye
+      ifclick:close
+
+Four lines and it is a usable program.</pre></details>
+</section>
+
+<section class="tab"><h3>5. your own popups</h3><p class="intro">Fifteen minutes. This is the part that impresses people.</p>
+<details class="entry"><summary>the shape of it</summary><pre class="prose">  ifclick:custompopup
+    custompopupcontent:name = "Saved"
+    custompopupcontent:insidetext = "Your file was saved."
+
+custompopupcontent lines go under the ifclick that raises them, indented one more step. name is the heading, insidetext is the message.</pre></details>
+<details class="entry"><summary>the full example</summary><pre class="prose">  createwindow name:test
+    inside:test button=test
+      ifclick:custompopup
+        custompopupcontent:name = "test popup"
+        custompopupcontent:insidetext = "this is text from the custom popups inside."
+
+Run it, click test, and your own popup appears.</pre></details>
+<details class="entry"><summary>quotes</summary><pre class="prose">Put the words in quotes when they contain spaces. Letters, numbers and full stops are all fine inside quotes. To put a quote inside a quote, write \" like this:
+
+  custompopupcontent:insidetext = "he said \"hello\""</pre></details>
+<details class="entry"><summary>two popups, one window</summary><pre class="prose">Each button gets its own ifclick:custompopup block. They do not interfere. Give them different names so you can tell them apart in the error messages.</pre></details>
+</section>
+
+<section class="tab"><h3>6. pictures, film and 3d</h3><p class="intro">Twenty minutes. The parts that make people say oh.</p>
+<details class="entry"><summary>a picture</summary><pre class="prose">  createwindow name:show w:640 h:480
+    inside:show image=photo src:cat.png
+      at:0,0
+      size:640,480
+
+src: is the file. Put it in the same folder as your .pfox and it will just work.</pre></details>
+<details class="entry"><summary>a film</summary><pre class="prose">  inside:show video=clip src:film.avi
+    at:0,0
+    size:640,360
+
+Be clear about what this is today: the video widget draws a titled frame with the file name in it, and tells you the file it would play. A decoder is a separate piece of work and is not claimed here. Everything around it -- the window, the layout, the buttons, the dialog -- is real.</pre></details>
+<details class="entry"><summary>a spinning shape</summary><pre class="prose">  inside:show 3d=spinner
+    at:20,380
+    size:200,90
+
+Same honesty as the film: today this is a frame labelled 3d with the shape you asked for. TempleOS does have a real 3d engine -- it draws all of AfterEgypt -- and connecting a widget to it is the next piece, not something this version pretends to do.
+
+The reason it is a separate piece: TempleOS draws 3d itself, so there is no driver to install, but a 3d view also needs its own task and its own redraw loop per frame.</pre></details>
+<details class="entry"><summary>a player, start to finish</summary><pre class="prose">  createwindow name:player w:640 h:520 title:My Player
+    inside:player image=screen src:frame.png
+      at:0,0 size:640,400
+    inside:player button=next
+      at:20,420 size:120,32
+      text:Next
+      ifclick:custompopup
+        custompopupcontent:name = "Next"
+        custompopupcontent:insidetext = "there is no next one."
+
+That is a media player in nine lines, including its own dialog.</pre></details>
+</section>
+
+<section class="tab"><h3>7. reference</h3><p class="intro">Everything on one page. Print this one.</p>
+<details class="entry"><summary>windows</summary><pre class="ref">createwindow name:&lt;word&gt;             make a window
+             w:&lt;pixels&gt; h:&lt;pixels&gt;  size
+             x:&lt;pixels&gt; y:&lt;pixels&gt;  position
+             title:&lt;words&gt;          the caption</pre></details>
+<details class="entry"><summary>widgets</summary><pre class="ref">inside:&lt;window&gt; button=&lt;name&gt;      clickable
+inside:&lt;window&gt; label=&lt;name&gt;       words
+inside:&lt;window&gt; textbox=&lt;name&gt;     typeable
+inside:&lt;window&gt; image=&lt;name&gt; src:&lt;file&gt;
+inside:&lt;window&gt; video=&lt;name&gt; src:&lt;file&gt;
+inside:&lt;window&gt; 3d=&lt;name&gt;    [src:&lt;file&gt;]</pre></details>
+<details class="entry"><summary>properties, under a widget</summary><pre class="ref">text:&lt;words&gt;        what it says
+at:&lt;x&gt;,&lt;y&gt;          where, in pixels
+size:&lt;w&gt;,&lt;h&gt;        how big
+src:&lt;file&gt;          picture, film or model</pre></details>
+<details class="entry"><summary>triggers, under a button</summary><pre class="ref">ifclick:popup             simple popup
+ifclick:custompopup       your popup
+  custompopupcontent:name = "&lt;words&gt;"
+  custompopupcontent:insidetext = "&lt;words&gt;"
+ifclick:close             close the window
+ifclick:run &lt;program&gt;     open another one</pre></details>
+<details class="entry"><summary>rules worth remembering</summary><pre class="ref">  :  and  =  mean the same thing.
+  indentation decides what belongs to what: two spaces.
+  a window and a widget are named in one word, no spaces.
+  two things with the same name: the second becomes name2.
+  a line starting with # is a note and is ignored.
+  errors are sentences and they name the line.</pre></details>
+</section>
+
+</div>
+<div><h4>HolyC — 7 tabs</h4>
+
+<section class="tab"><h3>1. what HolyC is</h3><p class="intro">About 15 minutes. HolyC is the language TempleOS itself is written in.</p>
+<details class="entry"><summary>the same machine, the same idea</summary><pre class="prose">TempleOS has no separate shell, no script files and no compiler you run. Every line you type is compiled and run immediately.
+
+That is also how the pfox editor works, which is why the two editors on this desktop look identical: one language is compiled, the other is interpreted, and you type in both the same way.</pre></details>
+<details class="entry"><summary>a first program</summary><pre class="prose">  U0 Hello()
+  {
+    "Hello from HolyC\n";
+  }
+  Hello;
+
+U0 is a function that returns nothing. The bare string is a Print. The last line calls it, because in HolyC a name on its own line runs.</pre></details>
+<details class="entry"><summary>everything is a task</summary><pre class="prose">TempleOS has no processes: the window you are typing in IS the program. Spawn makes another one:
+
+  Spawn(MyFunc);</pre></details>
+<details class="entry"><summary>the rule that matters</summary><pre class="prose">HolyC runs in ring 0 with no memory protection. A bad pointer does not crash your program, it stops the machine.
+
+The pfox editor exists for that reason: pfox programs are interpreted, so a beginner's mistake shows a red line in the status bar instead of a dead computer.</pre></details>
+</section>
+
+<section class="tab"><h3>2. types and values</h3><p class="intro">Ten minutes. There are only a handful.</p>
+<details class="entry"><summary>the ones you will use</summary><pre class="prose">  I64   a 64-bit signed integer      the default number
+  U8    a byte, and a string is U8 *
+  F64   a double
+  Bool  0 or 1, called FALSE and TRUE
+  U0    the type of "returns nothing"</pre></details>
+<details class="entry"><summary>declaring</summary><pre class="prose">  I64 n = 42;
+  U8 *s = "text";
+  Bool ok = TRUE;
+
+Types come first, exactly as in C. Unlike C, a variable does not have to be declared before it is used in a function body.</pre></details>
+<details class="entry"><summary>printing</summary><pre class="prose">  "n is %d\n", n;
+  Print("the same thing\n");
+
+A string on its own line is a Print. Format specifiers are C's: %d decimal, %x hex, %s string, %c character.</pre></details>
+</section>
+
+<section class="tab"><h3>3. the desktop is code</h3><p class="intro">Fifteen minutes. This is the part with no equivalent anywhere else.</p>
+<details class="entry"><summary>tasks</summary><pre class="prose">Every window is a CTask. The one you are reading this in is Fs:
+
+  Fs->task_title;
+  Fs->win_left;
+
+Change those and call Refresh() and the window has moved.</pre></details>
+<details class="entry"><summary>drawing</summary><pre class="prose">A window has a device context, CDC. Draw into it:
+
+  CDC *dc = Fs->draw_it;
+  dc->color = RED;
+  GrRect(dc, 10, 10, 100, 40);
+  GrPrint(dc, 20, 20, "$$FG,YELLOW$$hi$$FG$$");
+  Refresh;
+
+That is a red box with words in it, on the real screen.</pre></details>
+<details class="entry"><summary>the window manager</summary><pre class="prose">  WinMax;           maximise this window
+  WinHorz(0, 500);  split the screen, this window on the left
+  WinVert(0, 300);  split it the other way
+  WinBorder(OFF);   hide the frame
+
+foxxyOS's dark theme is built on exactly these calls.</pre></details>
+</section>
+
+<section class="tab"><h3>4. dialogs and input</h3><p class="intro">Ten minutes. Asking the user something.</p>
+<details class="entry"><summary>the built-in dialogs</summary><pre class="prose">  if (PopUpNoYes("Delete it?"))
+    ...
+
+  PopUpOk("Done.");
+  I64 n = PopUpGetI64("How many?", 1);
+  U8 *s = PopUpGetStr("Your name?");
+
+These are the same dialogs the system uses. They already look right, so use them.</pre></details>
+<details class="entry"><summary>reading the keyboard</summary><pre class="prose">  if (GetKey(&ch))
+    "you pressed %c\n", ch;
+
+GetKey does not wait, so a window can keep drawing while it polls. In the pfox editor this is what the compile-on-type loop does too.</pre></details>
+</section>
+
+<section class="tab"><h3>5. files</h3><p class="intro">Fifteen minutes. TempleOS uses FAT, so the disk is readable elsewhere.</p>
+<details class="entry"><summary>reading and writing</summary><pre class="prose">  U8 *body = FileRead("C:/Notes.TXT");
+  FileWrite("C:/Notes.TXT", "hello");
+
+Paths use forward slashes and a drive letter. Files are case-sensitive in TempleOS even though FAT is not.</pre></details>
+<details class="entry"><summary>why this matters for foxxyOS</summary><pre class="prose">Because the disk is plain FAT, a .pfox file written in the editor can be copied onto the disk image from the host with nothing but mtools. No shared folder, no guest additions, no drivers.</pre></details>
+<details class="entry"><summary>listing</summary><pre class="prose">  Dir("C:/");</pre></details>
+</section>
+
+<section class="tab"><h3>6. drawing</h3><p class="intro">Twenty minutes. TempleOS draws in 640x480 by 16 colours -- and that is a choice, not a limit.</p>
+<details class="entry"><summary>the primitives</summary><pre class="prose">  dc->color = RED;
+  GrRect(dc, x, y, w, h);
+  GrLine(dc, x1, y1, x2, y2);
+  GrCircle(dc, x, y, r);
+  GrPlot(dc, x, y);
+  GrPrint(dc, x, y, "words");
+
+None of those take a colour: they draw in dc->color, which is why foxxyOS sets it once and then draws. GrPrint is the exception -- its colour goes in the format string, as $$FG,YELLOW$$text$$FG$$.
+
+foxxyOS's theme adds colours on top of the sixteen, which is legal because the hardware palette is 6 bits per channel and the sixteen indices are just pointers into it.</pre></details>
+<details class="entry"><summary>an image</summary><pre class="prose">  CDC *img = DC2Sprite(Fs->draw_it);
+  Sprite(dc, x, y, img);
+
+DC2Sprite turns a drawing into a sprite you can blit anywhere.</pre></details>
+<details class="entry"><summary>3d</summary><pre class="prose">TempleOS has a model format and a renderer. Open the 3d model viewer from the menu, or read the source -- it is all HolyC, and that is the point of this machine.</pre></details>
+</section>
+
+<section class="tab"><h3>7. reference</h3><p class="intro">Everything on one page. Print this one.</p>
+<details class="entry"><summary>functions</summary><pre class="ref">U0 Name(I64 a, U8 *b)    returns nothing
+I64 Name()               returns a number
+Name;                    call it
+Spawn(Name);             run it in its own window
+Exit;                    close this task</pre></details>
+<details class="entry"><summary>types</summary><pre class="ref">U0 U8 U16 U32 U64        unsigned
+I8 I16 I32 I64           signed
+F64 Bool CDoc CTask CDC</pre></details>
+<details class="entry"><summary>task and window</summary><pre class="ref">Fs                       this task
+Fs->draw_it              its CDC
+Fs->task_title           the caption
+Refresh                  redraw
+WinMax WinHorz WinVert WinBorder</pre></details>
+<details class="entry"><summary>dialogs</summary><pre class="ref">PopUpOk("text")          one button
+PopUpNoYes("text")       returns Bool
+PopUpGetStr("text")      returns U8 *
+PopUpGetI64("t", dft)</pre></details>
+<details class="entry"><summary>rules worth remembering</summary><pre class="ref">  every task runs in ring 0: a bad pointer stops the machine.
+  // comments to end of line, /* ... */ blocks.
+  $...$ is DolDoc formatting and is part of the source.
+  a name on its own line runs it.
+  the pfox editor interprets, so it cannot crash the machine.</pre></details>
+</section>
+
+</div>
+</div>
+
+<h2>what is honest about it</h2>
+<div class="note">
+<p style="margin:0 0 10px">foxxyOS is a layer on TempleOS, not a rewrite of it. The
+kernel, the window manager, the keyboard, the mouse, the filesystem and the 3d engine
+are TempleOS's own and are not reimplemented here. The recoding is of the experience
+and the language.</p>
+<ul class="honest">
+<li><b>Complete:</b> the theme, the desktop and launcher, the toggle back to the
+normal desktop, both editors with a shared caret (typing, Enter, Backspace, Delete,
+Home, End, arrows), the pfox interpreter, and F5 running the program you wrote.</li>
+<li><b>Complete:</b> the compiler's status bar. Every keystroke parses and the bar
+shows the compiler's own sentence.</li>
+<li><b>Partial, and says so:</b> <code>image</code>, <code>video</code> and
+<code>3d</code> widgets draw a titled frame and name the file they would show. They
+are not decoders. The tutorial is explicit about this on the tab that teaches them.</li>
+<li><b>Partial, and says so:</b> the HolyC editor reports that it has not compiled
+your buffer, because HolyC is compiled by the system and not by that task.</li>
+<li><b>Verified without a TempleOS compiler:</b> there is none in CI, so every HolyC
+call and every named constant is checked against the real TempleOS tree instead.
+That check is why the palette bug, the <code>F12</code> bug and the arrow-key bug do
+not exist any more.</li>
+</ul>
+</div>
+
+<h2>the iso</h2>
+<p class="intro">A single bootable image: the TempleOS distro CD (public domain) with
+these seven HolyC files in its root directory, which is where TempleOS loads from.
+Boot it in a VM, then type two lines:</p>
+<pre>#include "::/FOXXYMAIN.HC"
+FoxxyBoot;</pre>
+<p class="intro">The CD's files are not in ISO9660 — they are in RedSea, TempleOS's own
+filesystem — and the image has no free block to give, so the sources and a new root
+directory are appended past the last block and the boot block's <code>sects</code> grows
+to cover them. Nothing the distro shipped moves: the build proves it by comparing every
+block that was in use before against the result, and reports eleven changed bytes, all in
+the boot block and the ISO9660 volume descriptor.</p>
+<p class="intro"><a href="https://github.com/nananqj96-cloud/AIGDIMAL/releases/tag/iso-20261128-5">foxxyOS.iso
+(17.4 MB) and the boot screenshot</a> are release assets — built and verified by
+<code>tools/mk_iso.py</code> on every push that touches the source. The digest is in
+the release notes, and a QEMU run of both images is part of the build.</p>
+
+<h2>the same tutorial, off the machine</h2>
+<p class="intro">If you would rather read it in a document, or keep it:
+<a href="tutorial.md">tutorial.md</a> is the same text as this page. The rendering
+above and that file are both printed from the table inside <code>foxxy/pfox/</code>,
+which is the table the tests check.</p>
+
+<footer>foxxyOS — built on TempleOS (public domain, by Terry A. Davis).<br>
+Screens rendered, examples compiled, tutorial printed: all by the build.</footer>
+</div></body></html>

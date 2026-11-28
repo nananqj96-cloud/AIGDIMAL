@@ -1,0 +1,24 @@
+// resource script: ask Windows to give us a normal process priority and
+// nothing else. no manifest tricks, no admin prompt, no icon payload.
+1 VERSIONINFO
+FILEVERSION     1,0,0,0
+PRODUCTVERSION  1,0,0,0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "CompanyName",      "KIC 8462852"
+            VALUE "FileDescription",  "KIC 8462852 - GDI-ware for a YouTube video. Does not touch your files, MBR or registry."
+            VALUE "FileVersion",      "1.0.0.0"
+            VALUE "InternalName",     "KIC8462852"
+            VALUE "OriginalFilename", "KIC8462852.exe"
+            VALUE "ProductName",      "KIC 8462852"
+            VALUE "Comments",         "Made by AI for a video. Flashing lights - do not run if photosensitive."
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1252
+    END
+END
