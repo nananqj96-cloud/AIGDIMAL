@@ -1,7 +1,7 @@
 build/
-*.exe
-*.res
-*.o
-*.pdb
-preview
 .preview/
+*.exe
+*.obj
+*.res
+mbr_blob.h
+kic8462852-boot.img

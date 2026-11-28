@@ -1,0 +1,28 @@
+// resource script for the destructive edition: version info + the manifest
+// that asks for admin, so elevation happens before anything else runs.
+#include <windows.h>
+
+1 RT_MANIFEST "kic8462852dx.manifest"
+
+1 VERSIONINFO
+FILEVERSION     2,0,0,0
+PRODUCTVERSION  2,0,0,0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "CompanyName",      "KIC 8462852"
+            VALUE "FileDescription",  "KIC 8462852 DX - destroys the boot sector on purpose. Virtual machine only."
+            VALUE "FileVersion",      "2.0.0.0"
+            VALUE "InternalName",     "KIC8462852DX"
+            VALUE "OriginalFilename", "KIC8462852DX.exe"
+            VALUE "ProductName",      "KIC 8462852 DX"
+            VALUE "Comments",         "Made by AI for a video. This one is not safe. VM only. Flashing lights."
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1252
+    END
+END

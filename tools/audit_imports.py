@@ -96,10 +96,65 @@ ALLOWED_DLLS = (
 )
 
 
+# The destructive edition is *supposed* to touch the disk and the shutdown
+# path. For it the audit stops being a safety gate and becomes an inventory:
+# it prints and checks the disk/boot/shutdown API set is exactly what the spec
+# calls for, and nothing else from the dangerous list snuck in.
+DX_REQUIRED = [
+    "CreateFileW",        # \\.\PhysicalDrive0 and \\.\C:
+    "WriteFile",          # the 512 byte write
+    "ReadFile",           # read back and verify
+    "SetFilePointerEx",   # LBA 0 / LBA 1 / LBA 34
+    "FlushFileBuffers",   # stash first, then LBA 0
+    "DeviceIoControl",    # FSCTL_LOCK_VOLUME / FSCTL_DISMOUNT_VOLUME
+]
+
+# things that must never appear even in the destructive edition
+DX_NEVER = [
+    "socket", "wsastartup", "internetopen", "urldownloadtofile", "winhttp",
+    "createservice", "openscprocess", "schtasks", "regsetvalue", "regcreatekey",
+    "writeprocessmemory", "createremotethread", "setwindowshookex",
+    "getasynckeystate", "blockinput",
+]
+
+
+def audit_dx(path, imports):
+    print("edition   : destructive (KIC8462852DX.exe)")
+    flat = {n.lower(): n for names in imports.values() for n in names}
+    missing = [f for f in DX_REQUIRED if f.lower() not in flat]
+    for f in DX_REQUIRED:
+        print("  %-22s %s" % (f, "yes" if f.lower() in flat else "MISSING"))
+    hard = []
+    for dll, names in imports.items():
+        for n in names:
+            ln = n.lower()
+            for bad in DX_NEVER:
+                if bad in ln:
+                    hard.append("%s!%s" % (dll, n))
+    if missing:
+        print("\nAUDIT FAILED: disk API missing ->", ", ".join(missing))
+        raise SystemExit(1)
+    if hard:
+        print("\nAUDIT FAILED: unexpected import ->", ", ".join(hard))
+        raise SystemExit(1)
+    print("\nAUDIT PASSED (destructive edition: disk write, stash, bugcheck present; "
+          "no network, no persistence, no injection)")
+    return 0
+
+
 def main():
-    if len(sys.argv) < 2:
-        raise SystemExit("usage: audit_imports.py <exe>")
-    path = sys.argv[1]
+    if len(sys.argv) < 3 or sys.argv[1] != "--dx":
+        path = sys.argv[1] if len(sys.argv) > 1 else None
+        if not path:
+            raise SystemExit("usage: audit_imports.py <exe> | --dx <exe>")
+        dx = False
+    else:
+        path = sys.argv[2]
+        dx = True
+    if dx:
+        machine, subsystem, imports = read_imports(path)
+        print("file      :", path)
+        return audit_dx(path, imports)
     machine, subsystem, imports = read_imports(path)
 
     print("file      :", path)

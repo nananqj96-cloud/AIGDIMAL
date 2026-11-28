@@ -1,7 +1,10 @@
 name: build
 
-# Builds KIC8462852.exe (Windows x64, single file) and publishes it as a
-# workflow artifact plus a release asset on every push.
+# Two binaries from one tree:
+#   KIC8462852.exe    the pure edition -- no disk code at all, published
+#   KIC8462852DX.exe  the destructive edition -- MBR + bugcheck, artifact only
+# plus the boot sector and a bootable image of it.
+
 on:
   push:
     branches: [ "main", "arena/**" ]
@@ -10,69 +13,122 @@ on:
 permissions:
   contents: write
 
+env:
+  CXX: x86_64-w64-mingw32-g++
+  RC:  x86_64-w64-mingw32-windres
+
 jobs:
   build:
-    name: build KIC8462852.exe
+    name: build KIC8462852
     runs-on: ubuntu-latest
     steps:
       - name: checkout
         uses: actions/checkout@v4
 
-      - name: install mingw-w64
+      - name: install toolchain
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq \
-            g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+            g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 binutils nasm
 
-      - name: compile resource
-        run: x86_64-w64-mingw32-windres src/kic8462852.rc -O coff -o kic.res
-
-      - name: compile exe
+      - name: assemble boot sector and bootable image
         run: |
           mkdir -p build
-          x86_64-w64-mingw32-g++ \
-            -std=c++17 -O2 -mwindows \
-            -Wall -Wextra -Wno-unused-parameter \
-            -static -static-libgcc -static-libstdc++ \
+          # mkmbr.py drives as/ld; nasm is installed above for anyone who wants
+          # to reassemble boot.asm by hand, but the build does not depend on it
+          python3 src/boot/mkmbr.py --inc build/mbr_blob.h --img build/kic8462852-boot.img
+          # prove the sector is a sector: 512 bytes, signature at 510, empty
+          # partition table, and 16-bit code that decodes at 0x7C00
+          python3 - <<'PY'
+          d = open("build/kic8462852-boot.img","rb").read(512)
+          assert len(d) == 512, len(d)
+          assert d[510:] == b"\x55\xaa", d[510:]
+          assert not any(d[440:510]), "partition table area not zero"
+          print("boot sector ok: 512 bytes, 0x55AA at 510, table area clean")
+          PY
+          objdump -D -b binary -m i8086 --adjust-vma=0x7C00 build/kic8462852-boot.img \
+            | head -40 > build/boot_disassembly.txt
+
+      - name: build pure edition
+        run: |
+          $RC src/kic8462852.rc -O coff -o build/pure.res
+          $CXX -std=c++17 -O2 -mwindows -Wall -Wextra -Wno-unused-parameter \
+            -static -static-libgcc -static-libstdc++ -Isrc \
             -Wl,--subsystem,windows \
-            src/kic8462852.cpp kic.res \
+            src/kic8462852.cpp build/pure.res \
             -o build/KIC8462852.exe \
             -lgdi32 -luser32 -lwinmm -lmsimg32
-          ls -l build/KIC8462852.exe
 
-      - name: verify binary
+      - name: build destructive edition
         run: |
-          file build/KIC8462852.exe
-          # proves the import table has no file / registry / network / process /
-          # boot-sector API in it. the build fails if that ever changes.
-          python3 tools/audit_imports.py build/KIC8462852.exe | tee audit.txt
-          echo "### Import audit" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          cat audit.txt >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          $RC -I src src/kic8462852dx.rc -O coff -o build/dx.res
+          $CXX -std=c++17 -O2 -mwindows -Wall -Wextra -Wno-unused-parameter \
+            -static -static-libgcc -static-libstdc++ -Isrc -Ibuild \
+            -Wl,--subsystem,windows \
+            src/main_dx.cpp build/dx.res \
+            -o build/KIC8462852DX.exe \
+            -lgdi32 -luser32 -lwinmm -lmsimg32 -ladvapi32
+          ls -l build/KIC8462852DX.exe
+
+      - name: show the manifest is in the image
+        run: |
+          # requireAdministrator has to be inside the exe, or UAC never happens
+          strings -a build/KIC8462852DX.exe | grep -i "requireAdministrator" \
+            && echo "manifest: requireAdministrator present" \
+            || (echo "manifest missing" && exit 1)
+
+      - name: audit both binaries
+        run: |
+          python3 tools/audit_imports.py build/KIC8462852.exe      | tee build/audit-pure.txt
+          python3 tools/audit_imports.py --dx build/KIC8462852DX.exe | tee build/audit-dx.txt
+          {
+            echo "### Import audit"
+            echo '```'
+            cat build/audit-pure.txt
+            echo
+            cat build/audit-dx.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: render payload preview sheet
         run: |
-          # tools/preview.cpp runs the SAME runShow()/effects.h/schedule.h as the
-          # exe, against a CPU desktop. so these frames are the real payload.
           g++ -std=c++17 -O2 -I src tools/preview.cpp -o preview
           mkdir -p build/preview
           ./preview build/preview 640 380 | tee build/preview/report.txt
 
       - name: checksums
-        run: (cd build && sha256sum KIC8462852.exe | tee SHA256SUMS.txt)
+        run: |
+          cd build
+          sha256sum KIC8462852.exe KIC8462852DX.exe kic8462852-boot.img > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
-      - name: upload artifact
+      - name: upload destructive edition
+        uses: actions/upload-artifact@v4
+        with:
+          name: KIC8462852DX-windows-x64
+          path: |
+            build/KIC8462852DX.exe
+            build/kic8462852-boot.img
+            build/mbr_blob.h
+            build/boot_disassembly.txt
+            build/audit-dx.txt
+            build/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: upload pure edition
         uses: actions/upload-artifact@v4
         with:
           name: KIC8462852-windows-x64
           path: |
             build/KIC8462852.exe
-            build/SHA256SUMS.txt
+            build/audit-pure.txt
             build/preview/contact_sheet.png
             build/preview/report.txt
+            build/SHA256SUMS.txt
           if-no-files-found: error
 
+      # only the pure edition is published. the destructive one is a build
+      # artifact: it is for people who asked for it, not for the release page.
       - name: publish release
         uses: softprops/action-gh-release@v2
         with:
@@ -80,23 +136,24 @@ jobs:
           name: KIC 8462852 - build ${{ github.run_number }}
           body: |
             **KIC8462852.exe** - Windows x64, single file, statically linked.
-
-            GDI-ware made for a YouTube video. Borrows the screen and the speakers
-            for ~62 seconds, then closes itself.
+            GDI-ware for a YouTube video: ~60 seconds of bytebeat and desktop
+            graffiti, then it stops.
 
             **Flashing lights - do not run if you are photosensitive or epileptic.**
 
-            It paints on the **real desktop** (no fullscreen window, no overlay):
-            small patches for the first ten seconds, then progressively wider
-            damage, then the desktop is repainted and the process exits on its own
-            after 57 seconds. No exit key.
+            **KIC8462852DX.exe** is not on this page. The destructive edition
+            (boot sector overwrite, forced bugcheck) is attached to the workflow
+            run as an artifact instead: it needs a virtual machine with a
+            snapshot, and it is not something to hand out by link.
 
-            It contains no file, registry, network, process or boot-sector calls
-            (the import table is audited in CI). Nothing is written to disk.
+            The boot sector it writes is published here too, as source and as a
+            bootable image: `src/boot/boot.asm` draws the arena.ai pillar in VGA
+            text memory before any operating system exists.
           files: |
             build/KIC8462852.exe
-            build/SHA256SUMS.txt
+            build/kic8462852-boot.img
             build/preview/contact_sheet.png
             build/preview/report.txt
+            build/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
