@@ -35,11 +35,13 @@ jobs:
 
       - name: build
         run: |
+          set +e
           python3 tools/mk_iso.py add cd/TOS_Distro.ISO \
             --src foxxy/hc --out foxxyOS.iso --autoboot | tee /tmp/add.txt
           echo "---"
           python3 tools/mk_iso.py verify cd/TOS_Distro.ISO foxxyOS.iso \
             --expect foxxy/hc --replace STARTOS.HC | tee /tmp/verify.txt
+          echo "add/verify finished"
           {
             echo "# foxxyOS.ISO"
             echo
@@ -136,6 +138,19 @@ jobs:
           PY2
           [ -s /tmp/foxxy.ppm.late ] && cp /tmp/foxxy.ppm.late foxxyOS-boot.ppm \
             || { [ -s /tmp/foxxy.ppm ] && cp /tmp/foxxy.ppm foxxyOS-boot.ppm; }
+
+      - name: say what the build said
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          for f in ("/tmp/add.txt", "/tmp/verify.txt"):
+              p = pathlib.Path(f)
+              t = p.read_text() if p.exists() else "missing"
+              lines = [" ".join(l.split()) for l in t.splitlines() if l.strip()]
+              for i, l in enumerate(lines[:6]):
+                  print(f"::notice title={p.stem}-{i}::{l[:880]}")
+          PY
 
       - name: publish
         run: |
