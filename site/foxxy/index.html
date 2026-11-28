@@ -502,9 +502,10 @@ directory are appended past the last block and the boot block's <code>sects</cod
 to cover them. Nothing the distro shipped moves: the build proves it by comparing every
 block that was in use before against the result, and reports eleven changed bytes, all in
 the boot block and the ISO9660 volume descriptor.</p>
-<p class="intro"><a href="https://github.com/nananqj96-cloud/AIGDIMAL/releases">foxxyOS.iso,
-and the boot screenshot, are release assets</a> — built and verified by
-<code>tools/mk_iso.py</code> on every push that touches the source.</p>
+<p class="intro"><a href="https://github.com/nananqj96-cloud/AIGDIMAL/releases/tag/iso-20261128-5">foxxyOS.iso
+(17.4 MB) and the boot screenshot</a> are release assets — built and verified by
+<code>tools/mk_iso.py</code> on every push that touches the source. The digest is in
+the release notes, and a QEMU run of both images is part of the build.</p>
 
 <h2>the same tutorial, off the machine</h2>
 <p class="intro">If you would rather read it in a document, or keep it:
