@@ -353,9 +353,23 @@ w.x = x0;
       const b = (w.widgets || []).find(x => x.kind === "button");
       ok(!!b, "and the window carries a button");
       if (b) {
-        mouse("mousedown", w.x + b.x + 4, w.y + b.y + 2);
-        mouse("mouseup", w.x + b.x + 4, w.y + b.y + 2);
-        ok(true, "clicking the button does not throw");
+        // the button's rectangle is computed when the window is drawn, so
+        // draw it first and then click where it says it is -- clicking the
+        // raw widget offsets was why this check used to pass while the
+        // button did nothing at all (widgetClick had its arguments backwards)
+        F.redraw();
+        ok(!!b._rect, "the button knows where it is");
+        const [bx, by, bw, bh] = b._rect;
+        // the signature of widgetClick is easy to get backwards; catch it here as a
+        // plain failure instead of letting it crash the whole harness
+        let threw = null;
+        try {
+          mouse("mousedown", bx + 2, by + 2);
+          mouse("mouseup", bx + 2, by + 2);
+        } catch (e) { threw = e; }
+        ok(!threw, "a pfox button click survives" + (threw ? ": " + threw.message : ""));
+        ok(!!F.popup, "clicking the button really does something");
+        if (F.popup) { F.closePopup(); ok(!F.popup, "and the popup closes"); }
       }
     }
   } else ok(false, "PFoxEd is open");
@@ -376,6 +390,86 @@ w.x = x0;
   F.openTutorial("pfox");
   const t2 = F.tasks.filter(t => t.name === "pfox Tutorial").length;
   ok(t1 === 1 && t2 === 1, `and so does the same tutorial (${t1} then ${t2})`);
+}
+
+// -- the on-screen controls: the API a touch screen uses ------------------
+// A phone cannot send F1 or an arrow key, and its keyboard has no Enter for a
+// canvas.  These are the calls the page's buttons and its text field make, so
+// if they work the controls work.
+{
+  const lines = () => F.shell.lines.map(l => l.map(c => c.ch).join("")).join("\n");
+
+  // a clean desktop, so the order the checks above left behind cannot decide
+  // what these mean
+  for (const t of [...F.tasks]) if (t !== F.shell) F.tasks.splice(F.tasks.indexOf(t), 1);
+  F.openEditor("pfox");
+  F.redraw();
+
+  ok(typeof F.typeText === "function" && typeof F.pressKey === "function" &&
+     typeof F.submitCommand === "function",
+     "the machine exposes typing, key presses and command submission");
+
+  // the page's field says "type a command", so the command must go to the
+  // prompt even though an editor is what is focused
+  ok(F.focus && F.focus.kind === "editor", "an editor is focused (the awkward case)");
+  const before = F.shell.lines.length;
+  ok(F.submitCommand("2+2") === true, "the command field submits");
+  ok(F.shell.lines.length > before, "and it reaches the shell, not the editor");
+  ok(/^4$/m.test(lines()), "the typed command actually ran (2+2 -> 4)");
+  ok(F.focus && F.focus === F.shell, "and the prompt is now what is focused");
+
+  // backspace, before submitting: "Dirxxxxxxx" minus 7 is "Dir", not "Dirx"
+  F.typeText("Dirxxxxxxx");
+  for (let i = 0; i < 7; i++) F.pressKey("Backspace");
+  F.pressKey("Enter");
+  ok(lines().includes("> Dir"), "backspace deletes before Enter is pressed");
+  ok(!lines().includes("> Dirxxxxxxx"), "and the mistake is not what ran");
+
+  // the named keys a phone has no button for
+  // F2 at the prompt opens an editor (on a phone it is the only way in);
+  // F2 inside one switches to the other language
+  F.raiseShell();
+  F.pressKey("F2");
+  ok(F.focus && F.focus.kind === "editor", "F2 at the prompt opens an editor");
+  F.pressKey("F2");
+  ok(F.tasks.filter(t => t.kind === "editor").map(t => t.name).includes("HolyCEd"),
+     "and F2 again in an editor switches language");
+  F.pressKey("F1");
+  ok(F.tasks.some(t => t.kind === "doc"), "the F1 button opens a tutorial");
+
+  F.pressKey("F12");
+  ok(F.deskMode === "stock", "the F12 button switches the palette");
+  F.pressKey("F12");
+  ok(F.deskMode === "foxxy", "and switches it back");
+
+  // a popup is dismissed by close, with no mouse involved -- made the way the
+  // machine makes one, by pressing a button in a pfox window
+  F.openEditor("pfox");
+  F.pressKey("F5");
+  const w = F.tasks.find(t => t.widgets && t.widgets.length);
+  ok(!!w, "F5 made a window with widgets");
+  if (w) {
+    F.redraw();                                   // the widget records its rect now
+    const b = w.widgets.find(x => x.kind === "button" && x._rect);
+    ok(!!b, "the button knows where it is");
+    if (b) {
+      w.onClick(b._rect[0] + 2, b._rect[1] + 2, w);
+      ok(!!F.popup, "pressing a pfox button opens a popup");
+      F.closePopup();
+      ok(!F.popup, "close dismisses it");
+    }
+  }
+
+  // a button press must never throw, whatever is focused
+  let threw = null;
+  try {
+    for (const k of ["F1", "F2", "F5", "F12", "Enter", "Backspace",
+                     "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Escape"])
+      F.pressKey(k);
+    F.typeText("Dir;");
+    F.pressKey("Enter");
+  } catch (e) { threw = e.message; }
+  ok(!threw, "every on-screen key is safe to press" + (threw ? " -- threw: " + threw : ""));
 }
 
 // -- the one-file build is the thing that gets hosted, so run that too -----

@@ -29,6 +29,24 @@
   .keys button{background:#14161a;color:var(--white);border:1px solid var(--ltcyan);
     padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
   .keys button:hover{border-color:var(--yellow);color:var(--yellow)}
+  /* ---- on-screen controls: phones have no F-keys and no arrows ---- */
+  .pad{display:none;margin-top:10px;gap:6px;flex-wrap:wrap;align-items:stretch}
+  .pad .row{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+  .pad button{flex:1 1 auto;min-width:58px;min-height:44px;background:#14161a;
+    color:var(--white);border:1px solid var(--ltcyan);border-radius:4px;
+    font:inherit;font-size:13px;line-height:1;cursor:pointer;touch-action:manipulation;
+    -webkit-tap-highlight-color:transparent;user-select:none}
+  .pad button:active{background:#272B33;border-color:var(--yellow);color:var(--yellow)}
+  .pad .wide{flex:3 1 120px}
+  .pad .typing{flex:4 1 140px;min-height:44px;background:#14161a;color:var(--white);
+    border:1px solid var(--ltcyan);border-radius:4px;padding:0 10px;font:inherit;font-size:16px}
+  .pad .typing:focus{outline:none;border-color:var(--yellow)}
+  .pad .label{width:100%;color:var(--ltgray);font-size:11px;margin:2px 0 -2px}
+  body.touch .pad,body.short .pad{display:flex}
+  /* the pad replaces the keyboard row and the hint whenever it is on screen */
+  body.touch .hint,body.short .hint{display:none}
+  body.touch .keys,body.short .keys{display:none}
+
   footer{margin-top:26px;color:#8a919c;font-size:11px;max-width:1000px}
   footer a{color:var(--ltcyan);text-decoration:none}
 </style>
@@ -55,6 +73,40 @@
     <button data-act="about">FoxxyAbout</button>
     <button data-act="help">help</button>
   </div>
+
+  <!-- Drawn only on a touch screen or a short window: a phone keyboard cannot
+       send F1, F5 or an arrow key, so these send the same keys the machine's
+       own keyboard handler takes. -->
+  <div class="pad" id="pad" aria-label="on-screen controls for the machine">
+    <div class="row">
+      <input class="typing" id="typing" type="text" autocomplete="off"
+             autocorrect="off" autocapitalize="off" spellcheck="false"
+             placeholder="type a command…" aria-label="type a command">
+      <button id="send" class="wide">Enter</button>
+    </div>
+    <div class="row">
+      <button data-key="F1">F1 tutorial</button>
+      <button data-key="F2">F2 editor</button>
+      <button data-key="F5">F5 run</button>
+      <button data-key="F12">F12 colours</button>
+    </div>
+    <div class="row">
+      <button data-key="ArrowUp">&#8593;</button>
+      <button data-key="ArrowLeft">&#8592;</button>
+      <button data-key="ArrowDown">&#8595;</button>
+      <button data-key="ArrowRight">&#8594;</button>
+      <button data-key="Backspace">back</button>
+      <button id="close">close</button>
+    </div>
+    <div class="row">
+      <button data-run="Dir;">Dir</button>
+      <button data-run="Type &quot;Once&quot;;">Once</button>
+      <button data-run="Doc(&quot;Palette&quot;);">Palette</button>
+      <button data-run="2+2">2+2</button>
+      <button data-run="FoxxyAbout;">about</button>
+      <button data-run="Cls">clear</button>
+    </div>
+  </div>
 </main>
 
 <footer>
@@ -66,27 +118,87 @@
 
 <script src="tos.js"></script>
 <script>
+  const screenEl = document.getElementById('screen');
+  const typingEl = document.getElementById('typing');
+
+  // A short window or a coarse pointer means the visitor probably has no
+  // F-keys; show the controls, and make the screen taller by moving the page
+  // furniture out of the way so the controls never sit over the text.
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const short = window.innerHeight < 760;
+  if (coarse) document.body.classList.add('touch');
+  if (short) document.body.classList.add('short');
+
   // Clicking anywhere on the screen focuses it; the key handler lives on the
   // canvas, so without this the F-keys silently do nothing until the visitor
   // discovers that the canvas is focusable.
-  const screenEl = document.getElementById('screen');
   screenEl.addEventListener('mousedown', () => screenEl.focus());
   screenEl.addEventListener('touchstart', () => screenEl.focus(), {passive: true});
   screenEl.setAttribute('tabindex', '0');
+
   FOXY.start(screenEl);
+
+  // Keep the on-screen keys from stealing the canvas's focus: after a button
+  // press, focus goes back to the screen so a hardware keyboard still works.
+  const refocus = () => screenEl.focus();
+
   document.querySelectorAll('.keys button').forEach(b => {
     b.addEventListener('click', () => {
-      const el = document.getElementById('screen');
-      el.focus();
-      if (b.dataset.k) {
-        el.dispatchEvent(new KeyboardEvent('keydown', {key: b.dataset.k, bubbles: true, cancelable: true}));
-      } else if (b.dataset.act === 'about') {
-        FOXY.run('FoxxyAbout;');
-      } else {
-        FOXY.run('help;');
-      }
+      if (b.dataset.k) FOXY.pressKey(b.dataset.k);
+      else if (b.dataset.act === 'about') FOXY.run('FoxxyAbout;');
+      else FOXY.run('help;');
+      refocus();
     });
   });
+
+  // --- the on-screen controls -------------------------------------------
+  document.querySelectorAll('#pad [data-key]').forEach(b => {
+    b.addEventListener('click', ev => {
+      ev.preventDefault();
+      FOXY.pressKey(b.dataset.key);
+      refocus();
+    });
+  });
+
+  document.querySelectorAll('#pad [data-run]').forEach(b => {
+    b.addEventListener('click', ev => {
+      ev.preventDefault();
+      FOXY.run(b.dataset.run);
+      refocus();
+    });
+  });
+
+  // Typing: commit the whole field on Enter, but also feed each character as
+  // it is typed so the shell shows it arriving.  The field is cleared after
+  // each commit, so a phone's soft keyboard behaves like the real prompt.
+  const commit = () => {
+    const text = typingEl.value;
+    typingEl.value = '';
+    // the field says "type a command", so it goes to the shell, even if an
+    // editor is what you last touched
+    FOXY.submitCommand(text);
+    typingEl.focus();
+  };
+  document.getElementById('send').addEventListener('click', ev => {
+    ev.preventDefault();
+    commit();
+  });
+  typingEl.addEventListener('keydown', ev => {
+    // Enter must be committed once, by us, not twice (once by the field and
+    // once by our handler).
+    if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+    else if (ev.key === 'Escape') { typingEl.blur(); refocus(); }
+  });
+
+  document.getElementById('close').addEventListener('click', ev => {
+    ev.preventDefault();
+    // a popup first, then whatever the machine says Backspace means
+    if (!FOXY.closePopup()) FOXY.pressKey('Backspace');
+    refocus();
+  });
+
+  // Tapping the screen outside the field puts the keyboard away.
+  screenEl.addEventListener('touchstart', () => typingEl.blur(), {passive: true});
 </script>
 </body>
 </html>

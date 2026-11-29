@@ -835,7 +835,7 @@ function runPfox(t) {
       });
       w.widgets = win.widgets;
       w.onDraw = self => drawWidget(self);
-      w.onClick = (mx, my, self) => widgetClick(self, mx, my);
+      w.onClick = (mx, my, self) => widgetClick(mx, my, self);
       made++;
       win = null;
     } else if (k === "action:" && win) {
@@ -863,7 +863,7 @@ function drawWidget(t) {
   }
 }
 
-function widgetClick(t, mx, my) {
+function widgetClick(mx, my, t) {
   for (const w of t.widgets) {
     if (!w._rect) continue;
     const [x0, y0, ww, hh] = w._rect;
@@ -1329,6 +1329,11 @@ function helpText() {
 let deskMode = "foxxy";
 let popupBox = null;
 
+function closePopup() {
+  if (!popupBox) return false;
+  popupBox = null; redraw(); return true;
+}
+
 function popup(title, body) {
   popupBox = { title, body };
   redraw();
@@ -1433,15 +1438,61 @@ function onMove(e) {
 
 function onUp() { dragging = null; }
 
-function onKey(e) {
-  if (popupBox && (e.key === "Enter" || e.key === "Escape")) {
-    popupBox = null; redraw(); e.preventDefault(); return;
+// Every key -- from a real keyboard or from the on-screen controls -- goes
+// through here, so the two cannot drift apart.  `key` is the same string a
+// keydown carries: a single character to type, or a name like "F5"/"Enter".
+function sendKey(key, opts) {
+  if (!key) return false;
+  if (popupBox) { popupBox = null; redraw(); return true; }
+  if (key === "F12") { FoxxyToggle(); return true; }
+  if (key === "F1") {
+    openTutorial(focus && focus.editor ? focus.editor.which : "pfox");
+    return true;
   }
-  if (e.key === "F12") { FoxxyToggle(); e.preventDefault(); return; }
-  if (e.key === "F1") { openTutorial(focus && focus.editor ? focus.editor.which : "pfox"); e.preventDefault(); return; }
-  if (e.key === "F2") { openEditor("pfox"); e.preventDefault(); return; }
-  if (!focus) return;
-  if (focus.onKey) { focus.onKey(e, focus); redraw(); e.preventDefault(); }
+  if (key === "F2") {
+    // In an editor, F2 switches to the other language.  Anywhere else it opens
+    // the editor -- on a phone it is the only way in.
+    if (focus && focus.editor) { focus.onKey({ key }, focus); redraw(); return true; }
+    // bring an existing editor forward rather than open a third one
+    const ed = tasks.filter(t => t.kind === "editor").pop();
+    if (ed) { raise(ed); redraw(); } else openEditor("pfox");
+    return true;
+  }
+  if (!focus) return false;
+  if (focus.onKey) { focus.onKey({ key, shift: !!(opts && opts.shift) }, focus); redraw(); return true; }
+  return false;
+}
+
+function onKey(e) {
+  if (!e || typeof e.key !== "string") return;
+  const handled = sendKey(e.key, { shift: e.shiftKey });
+  if (handled && e.preventDefault) e.preventDefault();
+}
+
+// ------------------------------------------------------------- on-screen --
+// A phone has no F1, no arrows and no Escape, and its keyboard does not send
+// them, so the page draws its own.  Typing goes in as literal characters; the
+// named keys go in as names.
+function typeText(str) {
+  if (str === undefined || str === null) return false;
+  let sent = false;
+  for (const ch of String(str)) if (sendKey(ch)) sent = true;
+  return sent;
+}
+
+function pressKey(key) {
+  return sendKey(key);
+}
+
+// The command field on a phone promises a command, so the command goes to the
+// shell -- not into whatever window happens to be focused.  A hardware keyboard
+// still types wherever you clicked, because that is what a keyboard does.
+function submitCommand(text) {
+  if (!shell) return false;
+  raise(shell);
+  redraw();
+  if (text) typeText(text);
+  return sendKey("Enter");
 }
 
 // ---------------------------------------------------------------- frames --
@@ -1486,8 +1537,17 @@ function start(canvasEl) {
   el.addEventListener("mousemove", onMove);
   el.addEventListener("mouseup", onUp);
   el.addEventListener("mouseleave", onUp);
-  el.addEventListener("touchstart", ev => { const t = ev.touches[0]; onDown(t); }, { passive: true });
-  el.addEventListener("touchmove", ev => { const t = ev.touches[0]; onMove(t); }, { passive: true });
+  // not passive: while a window is being dragged the page must not scroll
+  el.addEventListener("touchstart", ev => {
+    const t = ev.touches[0];
+    if (t) { onDown(t); if (dragging && ev.cancelable) ev.preventDefault(); }
+  }, { passive: false });
+  el.addEventListener("touchmove", ev => {
+    const t = ev.touches[0];
+    if (!t) return;
+    if (dragging && ev.cancelable) ev.preventDefault();
+    onMove(t);
+  }, { passive: false });
   el.addEventListener("touchend", onUp);
   el.addEventListener("keydown", onKey);
   el.tabIndex = 0;
@@ -1520,6 +1580,8 @@ function run(src) {
 if (typeof window !== "undefined") {
   window.FOXY = {
     start, redraw, run, openEditor, openTutorial,
+    typeText, pressKey, submitCommand, closePopup, raiseShell: () => { if (shell) { raise(shell); redraw(); } },
+    get popup() { return popupBox; },
     get tasks() { return tasks; },
     get shell() { return shell; },
     get focus() { return focus; },
