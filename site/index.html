@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>foxxyOS — pick a build</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000000'/%3E%3Cellipse cx='8' cy='8' rx='6' ry='2' fill='%23FF9E3D'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%23000000' stroke='%23E6E9EF' stroke-width='.8'/%3E%3C/svg%3E">
+<style>
+  :root{--black:#14161A;--blue:#2A3A4A;--cyan:#63D8E8;--yellow:#FF9E3D;
+        --white:#E6E9EF;--ltgray:#8A919C;--dkgray:#272B33;--ltblue:#0B0D10}
+  html,body{margin:0;background:var(--ltblue);color:var(--ltgray);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  body{padding:32px 18px;max-width:760px;margin:0 auto}
+  h1{color:var(--yellow);font-size:18px;letter-spacing:.14em;margin:0 0 4px}
+  p.sub{margin:0 0 26px;font-size:12px}
+  a.card{display:block;text-decoration:none;border:1px solid var(--blue);border-radius:6px;
+    padding:16px 18px;margin:0 0 14px;background:var(--black);transition:border-color .15s}
+  a.card:hover{border-color:var(--yellow)}
+  .t{color:var(--cyan);font-size:14px;margin:0 0 6px}
+  .d{color:var(--white);font-size:12px;line-height:1.6;margin:0}
+  .m{color:var(--ltgray);font-size:11px;margin:6px 0 0}
+  .badge{display:inline-block;font-size:10px;border:1px solid var(--blue);border-radius:3px;
+    padding:1px 5px;color:var(--yellow);margin-left:6px}
+  footer{margin-top:26px;font-size:11px;line-height:1.6;color:var(--ltgray)}
+</style>
+</head>
+<body>
+<h1>foxxyOS</h1>
+<p class="sub">two builds of the same machine · both are one self-contained file</p>
+
+<a class="card" href="arch/foxxyos3.html">
+  <p class="t">3.0 &ldquo;blackhole&rdquo;<span class="badge">new</span></p>
+  <p class="d">Arch-shaped tiling desktop: press Tab for another CMD and it halves the
+  pane, fastfetch on boot, a raytraced black hole behind every window, a glowing
+  mouse trail, an editor with FILES / OUTLINE / DIFF / SEARCH subtabs, and cava.</p>
+  <p class="m">bsp tiling · 3 desks · 16 colours · 640&times;480</p>
+</a>
+
+<a class="card" href="tos/foxxyos.html">
+  <p class="t">2.x &ldquo;TempleOS-shaped&rdquo;</p>
+  <p class="d">The earlier build: a 640&times;480 frame buffer with draggable windows,
+  the HolyC prompt and the two foxxyOS editors. F12 compares the dark desktop with
+  the stock TempleOS palette.</p>
+  <p class="m">floating windows · HolyC · pfox</p>
+</a>
+
+<footer>
+  Neither is an emulator: they re-create the parts of a machine you can see. The
+  audio visualiser needs the browser&rsquo;s own share picker and a ticked
+  &ldquo;share tab audio&rdquo; &mdash; a page cannot capture another app&rsquo;s sound by itself.
+</footer>
+</body>
+</html>

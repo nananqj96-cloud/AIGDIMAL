@@ -56,5 +56,17 @@ echo "[ui] rendering the screens"
 $CXX $FLAGS $SRC foxxy/tools/mockui.cpp -o build/foxxy/mockui
 build/foxxy/mockui build/foxxy >/dev/null
 
+echo "[11/12] foxxyOS 3.0 in the browser: palette, font, dither ramps, one file"
+# Same rule as above: no pipe, because a pipe reports tail's status and a
+# failing gate would look like a passing one.
+python3 tools/build_arch.py > build/foxxy/build_arch.log 2>&1 || { cat build/foxxy/build_arch.log; exit 1; }
+python3 tools/build_arch.py --check >> build/foxxy/build_arch.log 2>&1 || { cat build/foxxy/build_arch.log; exit 1; }
+python3 tools/check_arch.py > build/foxxy/check_arch.log 2>&1 || { cat build/foxxy/check_arch.log; exit 1; }
+tail -1 build/foxxy/check_arch.log
+
+echo "[12/12] the tiling, the shell, the editor and cava behave"
+node tools/test_arch.js > build/foxxy/test_arch.log 2>&1 || { cat build/foxxy/test_arch.log; exit 1; }
+tail -1 build/foxxy/test_arch.log
+
 echo
 echo "all foxxyOS checks passed"

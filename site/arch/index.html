@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>foxxyOS 3.0 &mdash; blackhole</title>
+<!-- the tab icon is drawn in the machine's own palette and inlined, so a
+     browser never asks for /favicon.ico and the page stays one request -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000000'/%3E%3Cellipse cx='8' cy='8' rx='6' ry='2' fill='%23FF9E3D'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%23000000' stroke='%23E6E9EF' stroke-width='.8'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --black:#14161A; --blue:#2A3A4A; --green:#9BD37F; --cyan:#63D8E8; --red:#E86A5C;
+    --purple:#2A1A3A; --brown:#C07020; --ltgray:#8A919C; --dkgray:#272B33; --ltblue:#0B0D10;
+    --ltgreen:#101216; --ltcyan:#33383F; --ltred:#FF6A5A; --ltpurple:#4A2A5E;
+    --yellow:#FF9E3D; --white:#E6E9EF;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--ltblue);color:var(--ltgray);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;-webkit-text-size-adjust:100%}
+  body{padding:10px 10px 34px;display:flex;flex-direction:column;align-items:center;gap:12px}
+  header{max-width:1000px;width:100%;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  h1{font-size:15px;letter-spacing:.14em;color:var(--yellow);margin:0;font-weight:600}
+  header .sub{font-size:11px;color:var(--ltgray)}
+  header .badge{font-size:10px;border:1px solid var(--blue);border-radius:3px;
+    padding:1px 5px;color:var(--cyan)}
+  /* the machine */
+  .frame{position:relative;line-height:0;border:1px solid var(--blue);
+    background:#000;box-shadow:0 0 0 1px #000,0 14px 44px rgba(0,0,0,.75)}
+  canvas{display:block;width:min(96vw,640px);height:auto;aspect-ratio:4/3;
+    image-rendering:pixelated;image-rendering:crisp-edges;cursor:crosshair;
+    touch-action:none;background:#000;outline:none}
+  /* keys: the desktop help, hidden where the pad is shown instead */
+  .hint{margin:2px 0 0;color:var(--ltgray);font-size:12px;line-height:1.7;text-align:center;max-width:640px}
+  .hint kbd{background:var(--black);border:1px solid var(--blue);border-radius:3px;
+    padding:1px 4px;color:var(--white);font:inherit;font-size:11px}
+  /* the pad: a phone has no F-keys and no Tab */
+  .pad{display:none;width:min(96vw,640px);gap:6px;flex-wrap:wrap}
+  .pad .row{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+  .pad button{flex:1 1 auto;min-width:58px;min-height:44px;background:var(--black);
+    color:var(--white);border:1px solid var(--blue);border-radius:4px;font:inherit;
+    font-size:13px;line-height:1.1;cursor:pointer;touch-action:manipulation;
+    -webkit-tap-highlight-color:transparent;user-select:none}
+  .pad button:active{background:var(--dkgray);border-color:var(--yellow);color:var(--yellow)}
+  .pad button.primary{border-color:var(--cyan);color:var(--cyan)}
+  .pad .typing{flex:4 1 140px;min-height:44px;background:var(--black);color:var(--white);
+    border:1px solid var(--blue);border-radius:4px;padding:0 10px;font:inherit;font-size:16px}
+  .pad .typing:focus{outline:none;border-color:var(--yellow)}
+  body.touch .pad,body.short .pad{display:flex}
+  body.touch .hint,body.short .hint{display:none}
+  footer{margin-top:14px;color:var(--ltgray);font-size:11px;max-width:640px;line-height:1.6;text-align:center}
+  footer a{color:var(--cyan);text-decoration:none}
+  .mono-note{font-size:11px;color:var(--brown);max-width:640px;line-height:1.6;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>foxxyOS 3.0</h1>
+  <span class="badge">blackhole</span>
+  <span class="sub">bsp tiling &middot; 640&times;480 &middot; 16 colours &middot; one file</span>
+</header>
+
+<div class="frame">
+  <canvas id="screen" width="640" height="480" tabindex="0"
+          aria-label="foxxyOS desktop: tiled windows on a black hole"></canvas>
+</div>
+
+<p class="hint">
+  <kbd>Tab</kbd> new cmd, halved &nbsp; <kbd>Alt</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> desks
+  &nbsp; <kbd>F1</kbd> help &nbsp; <kbd>F12</kbd> palette &nbsp; <kbd>F5</kbd> pause the hole
+  &nbsp; drag a title strip to resize &middot; type <kbd>fastfetch</kbd>
+</p>
+
+<div class="pad" id="pad" aria-label="on-screen controls">
+  <div class="row">
+    <input class="typing" id="typing" type="text" autocomplete="off" autocorrect="off"
+           autocapitalize="off" spellcheck="false" placeholder="type a command…" aria-label="type a command">
+    <button id="send" class="primary">Enter</button>
+  </div>
+  <div class="row">
+    <button id="newtab" class="primary">Tab &mdash; new cmd</button>
+    <button data-key="F1">help</button>
+    <button data-key="F12">colours</button>
+  </div>
+  <div class="row">
+    <button data-key="ArrowLeft">&larr;</button>
+    <button data-key="ArrowUp">&uarr;</button>
+    <button data-key="ArrowDown">&darr;</button>
+    <button data-key="ArrowRight">&rarr;</button>
+    <button data-key="Backspace">back</button>
+  </div>
+  <div class="row">
+    <button data-run="fastfetch">fastfetch</button>
+    <button data-run="help">help</button>
+    <button data-run="cava demo">cava:demo</button>
+    <button data-run="cava live">cava:share</button>
+    <button data-run="cava stop">cava:stop</button>
+  </div>
+  <div class="row">
+    <button data-run="ls">ls</button>
+    <button data-run="ps">ps</button>
+    <button data-run="theme toggle">theme</button>
+    <button data-run="ted">ted</button>
+    <button data-run="spotify">music</button>
+    <button data-run="clear">clear</button>
+  </div>
+</div>
+
+<p class="mono-note">
+  cava&rsquo;s &ldquo;share&rdquo; opens the browser&rsquo;s own picker: choose a tab and tick
+  <em>share tab audio</em>. A page cannot capture another app&rsquo;s sound silently &mdash;
+  the demo source exists so the visualiser is visible when the picker won&rsquo;t give audio.
+</p>
+
+<footer>
+  Not an emulator: a re-creation of a machine you can see &mdash; a 16-colour frame buffer,
+  an 8&times;8 font, an i3-shaped tiling window manager and a black hole that is raytraced
+  every frame, not a video. &middot; <a href="../tos/foxxyos.html">the TempleOS-shaped build</a>
+</footer>
+
+<script src="js/core.js"></script>
+<script src="js/hole.js"></script>
+<script src="js/wm.js"></script>
+<script src="js/term.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/cava.js"></script>
+<script src="js/main.js"></script>
+<script>
+  // --- touch/mouse pad wiring: everything goes through the same router ------
+  (function () {
+    const typing = document.getElementById('typing');
+    const send = document.getElementById('send');
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const short = window.innerHeight < 760;
+    if (coarse) document.body.classList.add('touch');
+    if (short) document.body.classList.add('short');
+
+    const commit = () => {
+      const text = typing.value;
+      typing.value = '';
+      if (window.FOXY) FOXY.submit(text);
+      typing.focus();
+    };
+    send.addEventListener('click', e => { e.preventDefault(); commit(); });
+    typing.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); }
+      else if (e.key === 'Escape') typing.blur();
+    });
+    document.getElementById('newtab').addEventListener('click', e => {
+      e.preventDefault();
+      if (window.FOXY) FOXY.tab();
+    });
+    document.querySelectorAll('.pad [data-key]').forEach(b => {
+      b.addEventListener('click', e => {
+        e.preventDefault();
+        if (window.FOXY) FOXY.pressKey(b.dataset.key);
+      });
+    });
+    document.querySelectorAll('.pad [data-run]').forEach(b => {
+      b.addEventListener('click', async e => {
+        e.preventDefault();
+        const line = b.dataset.run;
+        if (!window.FOXY) return;
+        // cava needs the user's gesture to reach the display picker, so it is
+        // started from here rather than from inside the shell
+        if (line === 'cava live') {
+          const ok = await FOXY.cavaStart('live');
+          const t = FOXY.submit('cava ' + (ok ? 'live-ok' : 'live-failed'));
+          if (!ok) t.out('cava: ' + FOXY.cava.note, 12);
+          return;
+        }
+        if (line === 'cava demo') { await FOXY.cavaStart('demo'); return FOXY.submit('cava demo'); }
+        if (line === 'cava stop') { FOXY.cavaStop(); return FOXY.submit('cava stop'); }
+        FOXY.submit(line);
+      });
+    });
+    // tapping the screen puts the phone's keyboard away
+    document.getElementById('screen').addEventListener('touchstart', () => typing.blur(), {passive: true});
+  })();
+</script>
+</body>
+</html>
