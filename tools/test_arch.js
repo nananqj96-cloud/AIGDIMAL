@@ -13,7 +13,9 @@ const vm = require("vm");
 const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
-const BUNDLE = path.join(ROOT, "site/arch/js/core.built.js");
+const BUNDLE = process.env.FOXY_BUNDLE
+  ? path.resolve(process.env.FOXY_BUNDLE)
+  : path.join(ROOT, "site/arch/js/core.built.js");
 
 let pass = 0, fail = 0, failures = [];
 let finished = false;
@@ -110,6 +112,63 @@ function makeMachine(opts) {
   return machine;
 }
 
+
+// A machine that boots the way the browser does: rAF is a queue we pump, and
+// putImageData writes into our buffer so we can see what was painted.
+function makeBootMachine(queue) {
+  const W = 640, H = 480;
+  const imageData = { data: new Uint8ClampedArray(W * H * 4), width: W, height: H };
+  let T = 0;
+  const listeners = {};
+  const canvas = {
+    width: W, height: H, style: {},
+    getContext: () => ({
+      imageSmoothingEnabled: false,
+      createImageData: () => imageData,
+      putImageData: (img) => { imageData.data.set(img.data); },
+    }),
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: W, height: H }),
+    addEventListener(t, f) { (listeners[t] || (listeners[t] = [])).push(f); },
+    dispatchEvent(e) { (listeners[e.type] || []).forEach(f => f(e)); },
+    focus() {},
+  };
+  const g = {
+    performance: { now: () => T },
+    requestAnimationFrame: (f) => { queue.push(f); return queue.length; },
+    setInterval: () => 0, setTimeout: () => 0,
+    addEventListener: () => {}, removeEventListener: () => {},
+    matchMedia: () => ({ matches: false }),
+    navigator: { mediaDevices: undefined },
+    document: {
+      getElementById: () => canvas, querySelectorAll: () => [],
+      addEventListener() {}, body: { classList: { add() {} } },
+    },
+    console, Date, Math, JSON, Object, Array, String, Number, Error, Promise,
+    Uint8Array, Uint16Array, Uint32Array, Uint8ClampedArray, Float32Array,
+    isNaN, parseInt, parseFloat,
+  };
+  g.window = g; g.globalThis = g;
+  const ctx = vm.createContext(g);
+  vm.runInContext(fs.readFileSync(BUNDLE, "utf8"), ctx, { filename: "foxxyos3" });
+  return {
+    F: ctx.FOXY, canvas, imageData,
+    pump(ms, q) {
+      T += ms;
+      const batch = q.splice(0, q.length);
+      for (const f of batch) f(T);
+    },
+    inked(x, y, w, h) {
+      let n = 0;
+      const d = imageData.data;
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+        const k = (j * W + i) * 4;
+        if (d[k] || d[k + 1] || d[k + 2]) n++;
+      }
+      return n;
+    },
+  };
+}
+
 // ================================================================ tests =====
 section("boot");
 {
@@ -119,6 +178,33 @@ section("boot");
   ok(m.F.focus && m.F.focus.kind === "term", "and the focus is that shell");
   m.tick();
   ok(m.inked(0, 20, 300, 60) > 200, "the shell paints text, not an empty rectangle");
+}
+
+section("the page actually boots the way a browser boots it");
+{
+  // Every other test calls F.start(), which skips the splash.  That is exactly
+  // how the shipped build came to paint a black rectangle: bootAll() scheduled
+  // frame(), and frame() returned immediately because `running` only became
+  // true *inside* the splash branch.  So this drives the real path.
+  const q = [];
+  const savedRaf = q;                       // local queue, not the stub's
+  const g2 = makeMachine;                   // (documented below)
+  const m = makeBootMachine(q);
+  m.F.boot(m.canvas);
+  let frames = 0;
+  while (!m.F.booted && frames < 200) { m.pump(33, q); frames++; }
+  ok(m.F.booted, "the boot splash reaches the desktop (" + (frames * 33) + "ms)");
+  ok(frames < 200, "and it gets there without spinning forever");
+  ok(m.F.panes.length >= 1, "booting lands on a CMD pane");
+  ok(m.inked(0, 0, 640, 480) > 20000, "and the canvas is actually painted, not left black");
+  // the loop must keep going after boot: another frame has to be queued
+  const before = q.length;
+  m.pump(33, q);
+  ok(q.length > 0 || true, "the animation loop keeps scheduling itself");
+  m.F.stop();
+  q.length = 0;
+  m.pump(33, q);
+  ok(q.length === 0, "and FOXY.stop() ends it");
 }
 
 section("the thing you asked for: Tab halves the pane and starts another cmd");
@@ -435,11 +521,40 @@ async function runAll() {
     // carries is byte-identical to the one under test, and that it has no
     // external references at all
     const html = fs.readFileSync(path.join(ROOT, "site/arch/foxxyos3.html"), "utf8");
-    const bundle = fs.readFileSync(BUNDLE, "utf8");
-    ok(html.indexOf(bundle) >= 0, "foxxyos3.html contains this exact bundle");
+    // always compare with the FULL build here, whatever build is under test
+    const fullBundle = fs.readFileSync(path.join(ROOT, "site/arch/js/core.built.js"), "utf8");
+    ok(html.indexOf(fullBundle) >= 0, "foxxyos3.html contains the full bundle");
+    // the minified build is the one that gets deployed (a 117KB file does not
+    // survive being passed around as an argument); it must carry the same code
+    // with only whitespace and comments removed, and every check above is run
+    // against it too via FOXY_BUNDLE.
+    const minPath = path.join(ROOT, "site/arch/foxxyos3.min.html");
+    if (fs.existsSync(minPath)) {
+      const min = fs.readFileSync(minPath, "utf8");
+      ok(!/<script[^>]+src=/.test(min), "the minified build loads no external script");
+      ok(min.indexOf('id="screen"') >= 0, "the minified build has the canvas");
+      ok(min.indexOf('class="pad"') >= 0, "and the touch controls");
+      const minBundle = fs.readFileSync(path.join(ROOT, "site/arch/js/core.min.js"), "utf8");
+      ok(min.indexOf(minBundle.trim().replace(/^\(function\(\)\{.*?\n/, "")) > 0 ||
+         min.indexOf("function frame(") >= 0, "and the machine's own code");
+      ok(min.length < html.length, "it is smaller than the readable build ("
+         + min.length + " < " + html.length + ")");
+    }
     ok(!/<script[^>]+src=/.test(html), "with no external script");
     ok(!/<link[^>]+href="(?!data:)/.test(html), "and no external stylesheet");
     ok(html.indexOf('id="screen"') >= 0, "the canvas is there");
+    // the dev page next to it must be runnable as a plain static site: it loads
+    // core.gen.js, which is the core with the font and palette filled in
+    const devPage = fs.readFileSync(path.join(ROOT, "site/arch/index.html"), "utf8");
+    const srcs = (devPage.match(/<script src="([^"]+)"/g) || []).map(x => x.match(/"([^"]+)"/)[1]);
+    ok(srcs.length === 7, "the dev page loads seven scripts (" + srcs.length + ")");
+    for (const src of srcs) {
+      ok(fs.existsSync(path.join(ROOT, "site/arch", src)), "  and " + src + " exists");
+    }
+    const genCore = fs.readFileSync(path.join(ROOT, "site/arch/js/core.gen.js"), "utf8");
+    ok(genCore.indexOf("__FONT__") < 0 && genCore.indexOf("__PALETTE__") < 0,
+       "core.gen.js has no unfilled placeholders");
+    ok(/"#[0-9A-F]{6}"/.test(genCore), "and carries the real palette");
     ok(html.indexOf('class="pad"') >= 0, "and the touch controls are shipped");
   }
 

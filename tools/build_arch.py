@@ -24,6 +24,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 ARCH = ROOT / "site/arch"
 SRC = ARCH / "js/core.js"                 # only this file takes __FONT__/__PALETTE__
 OUT_SRC = ARCH / "js/core.built.js"
+# the page loads this one: core.js keeps the placeholders, this has them filled
+CORE_FILLED = ARCH / "js/core.gen.js"
 PAGE = ARCH / "index.html"
 SINGLE = ARCH / "foxxyos3.html"
 BUILD = ROOT / "build/tos"
@@ -57,14 +59,22 @@ def theme_palette():
 
 
 def font_literal():
-    (BUILD).mkdir(parents=True, exist_ok=True)
+    """The font as a base64 string literal.
+
+    2048 glyph bytes; as "0x00," text that is 10497 characters, as base64 it
+    is 2732.  core.js decodes it at boot, so the runtime type is unchanged.
+    """
+    BUILD.mkdir(parents=True, exist_ok=True)
     sh([sys.executable, "tools/build_font.py", "--out", str(FONT_JS)])
     body = FONT_JS.read_text()
-    # font.js is "FOXYFONT = [ ... ];" -- reuse the array verbatim
     m = re.search(r"\[(.*?)\];", body, re.S)
     if not m:
         sys.exit("build_font.py produced no array")
-    return "[" + m.group(1) + "]"
+    vals = bytes(int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", m.group(1)))
+    if len(vals) != 256 * 8:
+        sys.exit(f"the font is {len(vals)} bytes, expected {256 * 8}")
+    import base64
+    return '"' + base64.b64encode(vals).decode() + '"' 
 
 
 def build():
@@ -86,12 +96,17 @@ def build():
         parts.append(f"// ---- {name}.js " + "-" * 60 + "\n" + src)
     bundle = "(function(){\n\"use strict\";\n" + "\n".join(parts) + "\n})();\n"
 
+    core = (ARCH / "js/core.js").read_text().replace("__FONT__", font).replace("__PALETTE__", pal)
+
     page = PAGE.read_text()
-    tags = re.findall(r'<script src="js/([a-z]+)\.js"></script>', page)
-    if tags != ORDER:
-        sys.exit(f"index.html loads {tags}, build expects {ORDER}")
+    # core is the filled file; the rest load by their own names
+    load_name = dict((n, n) for n in ORDER)
+    load_name["core"] = "core.gen"
+    tags = re.findall(r'<script src="js/([a-z.]+)\.js"></script>', page)
+    if tags != [load_name[n] for n in ORDER]:
+        sys.exit(f"index.html loads {tags}, build expects {[load_name[n] for n in ORDER]}")
     for name in ORDER:
-        page = page.replace(f'<script src="js/{name}.js"></script>', f"@@{name}@@")
+        page = page.replace(f'<script src="js/{load_name[name]}.js"></script>', f"@@{name}@@")
     # the dev page keeps its scripts; the one-file page gets the bundle
     single = page
     for name in ORDER:
@@ -100,18 +115,19 @@ def build():
             "     from site/arch/index.html + site/arch/js/*.js -- do not edit. -->\n")
     single = single.replace("<!doctype html>\n", "<!doctype html>\n" + note, 1)
     single = single.replace("</body>", "<script>\n" + bundle + "</script>\n</body>")
-    return bundle, single
+    return bundle, single, core
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
-    bundle, single = build()
+    bundle, single, core = build()
     if a.check:
         stale = [name for name, path, want in (
             ("site/arch/js/core.built.js", OUT_SRC, bundle),
             ("site/arch/foxxyos3.html", SINGLE, single),
+            ("site/arch/js/core.gen.js", CORE_FILLED, core),
         ) if not path.exists() or path.read_text() != want]
         if stale:
             sys.exit(", ".join(stale) + " stale -- run tools/build_arch.py")
@@ -122,6 +138,7 @@ def main():
         # are needed, and reading a half-written file is how the bundle got
         # truncated to 19KB once.  Both strings come from the same build().
         OUT_SRC.write_text(bundle)          # a syntax-checkable copy of everything
+        CORE_FILLED.write_text(core)        # what index.html loads
         SINGLE.write_text(single)
         print(f"wrote {OUT_SRC.relative_to(ROOT)} ({len(bundle)} bytes)")
         print(f"wrote {SINGLE.relative_to(ROOT)} ({len(single)} bytes, one file)")

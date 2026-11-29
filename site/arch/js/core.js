@@ -31,8 +31,29 @@ const STOCK = [
   "#555555", "#5555FF", "#55FF55", "#55FFFF", "#FF5555", "#FF55FF", "#FFFF55", "#FFFFFF",
 ];
 
-// TempleOS's own 8x8 font, pasted in by tools/build_arch.py.
-const FOXYFONT = __FONT__;
+// TempleOS's own 8x8 font, pasted in by tools/build_arch.py as base64: 2048
+// bytes are 2732 base64 characters against 10497 as "0x00," text.  Decoded
+// once at boot into the same Uint8Array the hex literal used to produce, so
+// nothing downstream can tell the difference.
+const FOXYFONT = (function (b64) {
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const idx = new Int16Array(128).fill(-1);
+  for (let i = 0; i < A.length; i++) idx[A.charCodeAt(i)] = i;
+  // '=' is padding: it marks "no more bits", and a decoder that treats it as a
+  // value silently corrupts the last byte.  2048 bytes is 2732 characters,
+  // which needs one '='.
+  const at = (i) => (i < b64.length && b64.charCodeAt(i) !== 61)
+    ? idx[b64.charCodeAt(i)] : 0;
+  const out = new Uint8Array(2048);
+  let o = 0;
+  for (let i = 0; i < b64.length && o < 2048; i += 4) {
+    const a = at(i), b = at(i + 1), c = at(i + 2), d = at(i + 3);
+    out[o++] = (a << 2) | (b >> 4);
+    if (o < 2048) out[o++] = ((b & 15) << 4) | (c >> 2);
+    if (o < 2048) out[o++] = ((c & 3) << 6) | d;
+  }
+  return out;
+})(__FONT__);
 
 let PALETTE = DARK.slice();
 

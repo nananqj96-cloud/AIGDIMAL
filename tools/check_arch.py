@@ -62,21 +62,47 @@ def check_palette():
 
 
 def check_font():
-    """The glyph data in the bundle must be FontStd.HC's, byte for byte."""
+    """The glyph data in the bundle must be FontStd.HC's, byte for byte.
+
+    Since the font is shipped base64 (see build_arch.font_literal) this decodes
+    it exactly the way core.js does -- including the '=' padding rule, which is
+    where a naive decoder quietly corrupts the last byte -- and compares against
+    the font the builder read out of the TempleOS tree.
+    """
     if not FONT_CACHE.exists():
         return fail("no font cache; run tools/build_arch.py first")
-    want = bytes.fromhex(json.loads(FONT_CACHE.read_text())["hex"]) \
-        if FONT_CACHE.read_text().lstrip().startswith("{") else None
+    truth = bytes(int(x, 16) for x in
+                  re.findall(r"0x([0-9A-Fa-f]{2})", FONT_CACHE.read_text()))
+    if len(truth) != 256 * 8:
+        return fail(f"the cached font is {len(truth)} bytes, expected {2048}")
     text = (JS / "core.built.js").read_text()
-    m = re.search(r"const FOXYFONT = \[(.*?)\];", text, re.S)
+    m = re.search(r'const FOXYFONT = \(function \(b64\) \{.*?\}\)\("([^"]+)"\);',
+                  text, re.S)
     if not m:
-        return fail("FOXYFONT not found in the bundle")
-    got = bytes(int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", m.group(1)))
-    if len(got) != 256 * 8:
-        return fail(f"the font is {len(got)} bytes, expected {256 * 8}")
-    if want is not None and got != want:
-        return fail("the baked font differs from the cached FontStd.HC data")
-    print(f"font       {len(got)} bytes: 256 glyphs of 8 rows, the TempleOS font")
+        return fail("the base64 FOXYFONT literal is not in the bundle")
+    b64 = m.group(1)
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    bad = sorted(set(b64) - set(alphabet) - {"="})
+    if bad:
+        return fail(f"the font literal has characters outside base64: {bad}")
+    if len(b64) % 4:
+        return fail(f"the font literal is {len(b64)} chars, not a multiple of 4")
+    at = lambda i: alphabet.index(b64[i]) if (i < len(b64) and b64[i] != "=") else 0
+    got = bytearray()
+    for i in range(0, len(b64), 4):
+        a, b, c, d = at(i), at(i + 1), at(i + 2), at(i + 3)
+        got.append((a << 2) | (b >> 4))
+        if len(got) < 2048:
+            got.append(((b & 15) << 4) | (c >> 2))
+        if len(got) < 2048:
+            got.append(((c & 3) << 6) | d)
+    if len(got) != 2048:
+        return fail(f"the font decodes to {len(got)} bytes, expected 2048")
+    if bytes(got) != truth:
+        diff = [i for i in range(2048) if got[i] != truth[i]]
+        return fail(f"the baked font differs from FontStd.HC in {len(diff)} bytes "
+                    f"(first at {diff[:4]})")
+    print(f"font       {len(got)} bytes decoded from base64, identical to FontStd.HC")
 
 
 def check_colours(dark):
@@ -85,7 +111,7 @@ def check_colours(dark):
              "#FF5555", "#FF55FF", "#FFFF55", "#FFFFFF"]
     known = set(dark) | set(stock)
     for path in [PAGE] + sorted(JS.glob("*.js")):
-        if path.name == "core.built.js":
+        if path.name in ("core.built.js", "core.gen.js"):
             continue
         stray = sorted(set(x.upper() for x in
                            re.findall(r"#[0-9A-Fa-f]{6}\b", path.read_text())) - known)

@@ -13,7 +13,8 @@ let deskMode = "foxxy";
 let TEXT_VIOLATIONS = [];
 let mouse = { x: SCRW / 2, y: SCRH / 2, in: false };
 let boot = { phase: 0, at: BOOT_AT, lines: [] };
-let running = false;
+let running = false;      // the desktop has started
+let stopped = false;      // the loop has been asked to stop
 let lastFrame = 0, acc = 0;
 
 // ---------------------------------------------------------------- spawn -----
@@ -289,7 +290,10 @@ function drawWallpaper(now) {
 }
 
 function frame(now) {
-  if (!running) return;
+  // The loop must keep running before the desktop exists, or the splash never
+  // draws and startDesktop() -- which is called from inside the splash branch
+  // -- is never reached.  `running` gates the *desktop*, not the loop.
+  if (stopped) return;
   requestAnimationFrame(frame);
   // boot splash, ~1.1s, so the machine looks like it starts
   if (boot.phase < 3) {
@@ -413,6 +417,8 @@ window.FOXY = {
   // one frame on demand: the screenshot tool and the tests both need to
   // advance the machine without a browser's animation callback
   step: function (now) { frame(now === undefined ? performance.now() : now); },
+  stop: function () { stopped = true; running = false; },
+  get booted() { return boot.phase >= 3; },
 };
 
 
