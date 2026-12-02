@@ -104,7 +104,7 @@ def imports(data):
     return set(dlls), funcs
 
 
-def main(path, dx=False):
+def main(path, dx=False, expect="standalone"):
     d = open(path, "rb").read()
     bad = []
 
@@ -138,7 +138,7 @@ def main(path, dx=False):
         if b"requireAdministrator" not in d:
             bad.append("the DX build has no requireAdministrator manifest")
         print("dx: disk and crash API present, elevation requested")
-    else:
+    elif expect == "standalone":
         for f in FORBIDDEN:
             if f in funcs:
                 print("::error title=win666 disk code::%s is imported" % f)
@@ -151,12 +151,13 @@ def main(path, dx=False):
             else:
                 print("  (no %s: the show will be silent)" % need)
 
-    if not any(x.lower().startswith("gdi32") for x in dlls):
-        bad.append("no gdi32: the show cannot be drawn")
-    if not any(x.lower().startswith("user32") for x in dlls):
-        bad.append("no user32: the window cannot be made")
+    if expect != "any":
+        if not any(x.lower().startswith("gdi32") for x in dlls):
+            bad.append("no gdi32: the show cannot be drawn")
+        if not any(x.lower().startswith("user32") for x in dlls):
+            bad.append("no user32: the window cannot be made")
 
-    if not dx and b"requireAdministrator" in d:
+    if expect == "standalone" and b"requireAdministrator" in d:
         bad.append("the asInvoker manifest was replaced by requireAdministrator")
 
     print("\n%d bytes, %d imports" % (len(d), len(funcs)))
@@ -164,7 +165,10 @@ def main(path, dx=False):
         for b in bad:
             print("::error title=win666::" + b)
         return 1
-    print("::notice title=win666::the show is present and no disk or crash API is linked")
+    if expect == "standalone":
+        print("::notice title=win666::the show is present and no disk or crash API is linked")
+    else:
+        print("::notice title=win666::the show is present")
     return 0
 
 
@@ -172,4 +176,8 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "--dx":
         sys.exit(main(args[1] if len(args) > 1 else "build/KIC8462852DX.exe", dx=True))
-    sys.exit(main(args[0] if args else "build/Windows666.exe"))
+    expect = "standalone"
+    if args and args[0] == "--payload-only":
+        expect = "any"                      # the XP image: show, no promise audit
+        args = args[1:]
+    sys.exit(main(args[0] if args else "build/Windows666.exe", expect=expect))

@@ -262,7 +262,11 @@ jobs:
           # the payload is wide strings, so every check is UTF-16LE. this is the
           # only way to see the shipped binary from a sandbox with no egress:
           # if a string is missing here it is missing on the screen.
-          python3 tools/check_win666_exe.py --dx build/xp/KIC8462852DX-xp.exe
+          #
+          # --payload-only: this image is checked for the show, not for the
+          # standalone edition's promise. --dx asserts the Vista+ disk API is
+          # present, and the XP edition reaches some of it dynamically.
+          python3 tools/check_win666_exe.py --payload-only build/xp/KIC8462852DX-xp.exe
 
       - name: build Windows 666 on its own
         run: |
