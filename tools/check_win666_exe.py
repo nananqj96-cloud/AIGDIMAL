@@ -59,7 +59,12 @@ FORBIDDEN = [
 
 
 def imports(data):
-    """Every DLL and function name in the import directory."""
+    """Every DLL and function name in the import directory.
+
+    Both bitnesses: PE32 (0x10b) has 4-byte thunks whose high bit is the ordinal
+    flag, PE32+ (0x20b) has 8-byte ones. The section table starts after the
+    optional header's declared size, not after sizeof() of either.
+    """
     e = struct.unpack_from("<I", data, 0x3C)[0]
     opt = e + 24
     magic = struct.unpack_from("<H", data, opt)[0]
@@ -67,6 +72,8 @@ def imports(data):
     imp_rva, imp_size = struct.unpack_from("<II", data, dd + 8)
     if not imp_rva:
         return set(), []
+    # the section table starts after the optional header, whose size is in the
+    # COFF header -- not after sizeof(IMAGE_OPTIONAL_HEADER) of one bitness
     sec = e + 24 + struct.unpack_from("<H", data, e + 20)[0]
     nsec = struct.unpack_from("<H", data, e + 6)[0]
     sections = []
@@ -81,6 +88,13 @@ def imports(data):
                 return raw + (rva - va)
         raise ValueError("rva %#x is in no section" % rva)
 
+    # 0x10b is PE32: the import thunks are 4 bytes, and the ordinal flag is bit
+    # 31, not bit 63. Reading a 32-bit table as 64-bit walks out of the section.
+    wide = magic == 0x20B
+    fmt, ordinal = ("<Q", 1 << 63) if wide else ("<I", 1 << 31)
+    mask = (1 << 31) - 1
+    step = 8 if wide else 4
+
     dlls, funcs = [], []
     p = off(imp_rva)
     while True:
@@ -92,14 +106,14 @@ def imports(data):
         dlls.append(data[n:end].decode("ascii", "replace"))
         t = off(ilt or iat)
         while True:
-            ent = struct.unpack_from("<Q", data, t)[0]
+            ent = struct.unpack_from(fmt, data, t)[0]
             if not ent:
                 break
-            if not (ent & (1 << 63)):          # by name, not by ordinal
-                n2 = off(ent & 0x7FFFFFFF) + 2  # skip the hint word
+            if not (ent & ordinal):            # by name, not by ordinal
+                n2 = off(ent & mask) + 2       # skip the hint word
                 end2 = data.index(b"\0", n2)
                 funcs.append(data[n2:end2].decode("ascii", "replace"))
-            t += 8
+            t += step
         p += 20
     return set(dlls), funcs
 
