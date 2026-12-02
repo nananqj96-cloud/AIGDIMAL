@@ -63,7 +63,8 @@ jobs:
         run: |
           # win666preview drives the same step.h and draws with the same show.h
           # the exe uses; only text and the pixel backend are substituted
-          g++ -std=c++17 -O2 -I src tools/win666preview.cpp -o build/win666preview
+          g++ -std=c++17 -O2 -I src tools/win666preview.cpp tools/pngwrite.cpp \
+            -o build/win666preview
           ./build/win666preview win666-frames
           python3 tools/sheet.py win666-frames win666-frames/sheet.png
           ls -l win666-frames
