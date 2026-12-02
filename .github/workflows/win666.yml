@@ -83,7 +83,9 @@ jobs:
           if-no-files-found: error
 
       - name: publish
-        if: github.ref == 'refs/heads/main'
+        # publish from main, and from the branch this project is being
+        # built on until it is merged: an artifact needs a signed-in download
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/arena/')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: win666-${{ github.run_number }}
