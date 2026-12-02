@@ -28,6 +28,17 @@
 
 static const wchar_t* W6_CLASS = L"Windows666Desktop";
 
+// the one place a frame is produced: clock delta -> step.h -> show.h -> cues ->
+// present. The message loop calls it, and so can an off-screen renderer, so the
+// order of operations exists once. W6App is defined below; these declarations
+// are all the header needs before that.
+struct W6App;
+static void w6StepAndDraw(W6App& app);
+
+// the ending of the show, decided by the translation unit that includes this
+// header: the real bugcheck in app.h, nothing at all in player.h
+static bool (*w6Ending)() = nullptr;
+
 // ---------------------------------------------------------------------------
 //  the DIB the scenes are drawn into
 //
@@ -259,6 +270,7 @@ struct W6App
     Audio audio;
     HWND hwnd = nullptr;
     W666Assets art;
+    Canvas canvas;            // bound once in w6Run, drawn by w6StepAndDraw
     DWORD lastTick = 0;
     bool bugcheckPending = false;
 
@@ -334,29 +346,6 @@ static void w6Bind(Canvas& c, W6App& app)
     c.width = app.s.W;
     c.height = app.s.H;
 }
-
-static void w6Frame(W6App& app, Canvas& c)
-{
-    StepOut o;
-    int dt = 16;
-    DWORD now = GetTickCount();
-    dt = (int)(DWORD)(now - app.lastTick);       // unsigned: survives the wrap
-    app.lastTick = now;
-    if (dt > 200) dt = 200;
-    w666Step(app.s, dt, o);
-
-    w666Frame(c, app.s, app.art);
-
-    if (o.cue != CUE_NONE && app.audio.running) app.audio.cue(o.cue);
-    if (o.wantBugcheck) app.bugcheckPending = true;
-
-    app.scr.present(app.scr.surf);
-
-    HDC dc = GetDC(app.hwnd);
-    BitBlt(dc, 0, 0, app.scr.W, app.scr.H, app.scr.mem, 0, 0, SRCCOPY);
-    ReleaseDC(app.hwnd, dc);
-}
-
 static LRESULT CALLBACK w6Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     static W6App* app = nullptr;
@@ -370,9 +359,7 @@ static LRESULT CALLBACK w6Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_TIMER:
         if (app)
         {
-            Canvas c;
-            w6Bind(c, *app);
-            w6Frame(*app, c);
+            w6StepAndDraw(*app);
             if (app->s.stage == W6_DONE && app->bugcheckPending)
             {
                 // the last scream has played; leave the loop so w6Run can raise
@@ -413,7 +400,38 @@ static LRESULT CALLBACK w6Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 // located in the dynamic link library KERNEL32.dll" on XP.
 static W6App g_app;
 
-static bool w6Run(HINSTANCE hInst)
+// The presentation at the end of a frame. Win32 blits the DIB to the window;
+// w6StepAndDraw() below shares this call so an off-screen renderer presents the
+// same frame the exe does, instead of re-implementing the order of operations.
+static void w6Present(W6App& app)
+{
+    HDC dc = GetDC(app.hwnd);
+    BitBlt(dc, 0, 0, app.scr.W, app.scr.H, app.scr.mem, 0, 0, SRCCOPY);
+    ReleaseDC(app.hwnd, dc);
+}
+
+// One frame: the clock's delta, the state machine, the screen, the cues and the
+// present. This is the only place a frame is produced, and both the exe and the
+// off-screen renderer (tools/win666_shot.cpp) call it.
+static void w6StepAndDraw(W6App& app)
+{
+    StepOut o;
+    DWORD now = GetTickCount();
+    int dt = (int)(DWORD)(now - app.lastTick);       // unsigned: survives the wrap
+    app.lastTick = now;
+    if (dt > 200) dt = 200;
+    w666Step(app.s, dt, o);
+
+    w666Frame(app.canvas, app.s, app.art);
+
+    if (o.cue != CUE_NONE && app.audio.running) app.audio.cue(o.cue);
+    if (o.wantBugcheck) app.bugcheckPending = true;
+
+    app.scr.present(app.scr.surf);
+    w6Present(app);
+}
+
+bool w6Run(HINSTANCE hInst)
 {
     W6App& app = g_app;
     app.lastTick = GetTickCount();
@@ -438,8 +456,7 @@ static bool w6Run(HINSTANCE hInst)
         if (th) CloseHandle(th);
     }
 
-    Canvas c;
-    w6Bind(c, app);
+    w6Bind(app.canvas, app);
 
     WNDCLASSEXW wc = {};
     wc.cbSize = sizeof(wc);
@@ -476,8 +493,12 @@ static bool w6Run(HINSTANCE hInst)
     app.scr.destroy();
     app.fonts.destroy();
 
-    if (app.bugcheckPending)
-        bugcheck();              // the real bugcheck, through ntdll
+    // The ending is the caller's decision. app.h (the DX edition) defines
+    // w6Ending() as the real bugcheck; player.h (Windows666.exe) defines it as
+    // "nothing", because that build promises not to touch the machine. The
+    // declaration is below with a null default, so a translation unit that
+    // forgets to define it still cannot compile one by accident.
+    if (app.bugcheckPending && w6Ending) w6Ending();
 
     return true;
 }

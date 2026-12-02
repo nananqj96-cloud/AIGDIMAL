@@ -30,8 +30,56 @@ static bool warnOne(const Door& d, int n)
     return r == IDYES;
 }
 
+// The two doors that describe the boot sector are the DX edition's. The
+// standalone Windows 666 (player.h) defines W6_STANDALONE_WARNINGS before
+// including this header and gets the same five doors with the same answers,
+// minus the claims about a disk write that edition does not do.
 static bool warnFive()
 {
+#ifdef W6_STANDALONE_WARNINGS
+    const Door doors[5] = {
+        {
+            L"this program is malware",
+            L"This is not a joke, a demo, or a prank video. It is a fake operating "
+            L"system: it will take over the entire screen, draw itself over your "
+            L"desktop, and play loud sounds.\n\n"
+            L"It shows flashing images and faces. It cannot be closed except by "
+            L"ending the process.\n\n"
+            L"It does not touch the disk, the registry, the network or your files. "
+            L"The next warnings are about what it does to the screen.\n\n"
+            L"Continue?"
+        },
+        {
+            L"this covers your whole screen",
+            L"It creates a borderless window the size of the primary monitor, "
+            L"always on top, and draws every frame itself. The real desktop is "
+            L"still behind it.\n\n"
+            L"The escape hatch is Alt+F4, or ending the process from another "
+            L"machine if this one is not yours.\n\n"
+            L"Continue?"
+        },
+        {
+            L"flashing images and loud sounds",
+            L"There are jumpscares, a strobing flash and a scream. If you are "
+            L"photosensitive or epileptic, do not run this.\n\n"
+            L"Turn the volume down before you start.\n\n"
+            L"Continue?"
+        },
+        {
+            L"this ends the show, not the machine",
+            L"At the end it plays a last scream and closes the window. There is "
+            L"no bugcheck in this edition and no shutdown.\n\n"
+            L"Nothing after that point is written anywhere.\n\n"
+            L"Continue?"
+        },
+        {
+            L"last warning",
+            L"Everything above happens. This is the last question, and the "
+            L"default is No.\n\n"
+            L"Start the show?"
+        },
+    };
+#else
     const Door doors[5] = {
         {
             L"this program is malware",
@@ -81,6 +129,8 @@ static bool warnFive()
             L"Overwrite the boot sector and start the show?"
         },
     };
+
+#endif
 
     for (int i = 0; i < 5; ++i)
         if (!warnOne(doors[i], i + 1))

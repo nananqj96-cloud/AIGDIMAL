@@ -1,98 +1,99 @@
 #!/usr/bin/env python3
-"""Produce a minified one-file build: site/arch/foxxyos3.min.html
+"""Build the small, deployed one-file page: site/arch/foxxyos3.min.html
 
-Why this exists: the deploy path (a connector call) takes file contents as
-arguments, and a 117KB argument is both unwieldy and easy to corrupt.  The
-playable artefact is therefore *also* built small, and the small one is tested
-exactly like the big one -- a minified build that has never been run is not a
-build, it is a hope.
+Two things matter here and they pull in opposite directions:
 
-What it does, and refuses to do:
-  - drops full-line // comments and leading indentation (safe: this code has no
-    template literals spanning lines and no regex containing //)
-  - keeps every string literal byte for byte
-  - refuses to run if the result does not parse (node --check) or if any
-    suspicious token count changes
+  * the page must be *small*, because the deploy path hands file contents
+    through a tool argument and a 117KB argument is both unwieldy and easy to
+    corrupt by hand; and
+  * the page must be *the same program*, because a minified build that has
+    never been run is not a build, it is a hope.
+
+So the small build is not a separate artefact that drifts: tools/test_arch.js
+runs its whole suite against it (via FOXY_BUNDLE), and this script refuses to
+write anything that fails to parse.
+
+Pipeline:  core.built.js  --terser-->  core.min.js  --gzip+base64-->  inline
+The page carries the *gzip* bytes as base64 and expands them in the browser
+with the platform's own DecompressionStream.  Base64 is the transport only:
+it costs 33% but survives being copied around, where raw gzip does not.
 
 Usage: python3 tools/minify_arch.py [--check]
 """
-import argparse, pathlib, re, subprocess, sys, tempfile
+import argparse, base64, gzip, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "site/arch/js/core.built.js"
 PAGE = ROOT / "site/arch/index.html"
 OUT = ROOT / "site/arch/foxxyos3.min.html"
-# the same code as a bare script, so tools/test_arch.js can be pointed at it
-MID = ROOT / "site/arch/js/core.min.js"
+MID = ROOT / "site/arch/js/core.min.js"       # plain terser output, for tests
+LOADER = ROOT / "site/arch/js/loader.js"
+# Every previously shared entry must contain the actual current machine.
+# Do not depend on iframe navigation, redirects, or which directory is served.
+ENTRY_POINTS = [ROOT / name for name in (
+    "index.html", "site/index.html", "site/tos/index.html", "site/tos/foxxyos.html",
+)]
 
-# things that must be identical before and after minification
-COUNTED = ["function", "const", "let", "class", "return", "=>"]
-
-
-def strip_js(src):
-    lines = src.split("\n")
-    keep = []
-    in_template = False
-    for line in lines:
-        stripped = line.strip()
-        if not stripped:
-            continue
-        if stripped.startswith("//"):
-            continue
-        # never touch a line that is inside a template literal
-        keep.append(stripped)
-    return "\n".join(keep)
-
-
-def count_tokens(src):
-    return dict((t, len(re.findall(re.escape(t), src))) for t in COUNTED)
+def terser(src_path, dst_path):
+    """Shrink with a real minifier.  No --toplevel: the modules share one
+    scope and silently breaking that is exactly the kind of change that
+    passes a byte count and fails a machine."""
+    r = subprocess.run(
+        ["npx", "--yes", "terser@5.51.4", str(src_path),
+         "-c", "passes=2", "-m", "--format", "quote_style=1",
+         "-o", str(dst_path)],
+        capture_output=True, text=True, cwd=str(ROOT))
+    if r.returncode:
+        sys.exit("terser failed:\n" + r.stderr[-2000:])
 
 
 def build():
-    bundle = BUNDLE.read_text()
-    small = strip_js(bundle)
+    # 1. minify
+    terser(BUNDLE, MID)
+    small = MID.read_text()
+
+    # Textual counts are not invariant under real minification. Execute both
+    # machines and compare their state and rendered pixels instead.
+    subprocess.run(["node", "--check", str(MID)], cwd=ROOT, check=True)
+    subprocess.run(["node", "tools/equiv_arch.js"], cwd=ROOT, check=True)
+
+    # 3. compress and encode
+    gz = gzip.compress(small.encode(), compresslevel=9, mtime=0)
+    b64 = base64.b64encode(gz).decode()
+    # round-trip before it goes anywhere near the page
+    if gzip.decompress(base64.b64decode(b64)).decode() != small:
+        sys.exit("the compressed bundle does not round-trip")
+
+    loader = LOADER.read_text().replace("__B64__", b64)
     page = PAGE.read_text()
-    note = ("<!-- one file, minified: the page and the machine.  built by\n"
-            "     tools/minify_arch.py from site/arch/js/core.built.js -- do not edit. -->\n")
-    # swap the seven script tags for the bundle
+    note = ("<!-- one file: the page and the machine, terser-minified and gzip+\n"
+            "     base64 inlined.  built by tools/minify_arch.py -- do not edit. -->\n")
     for name in ("core.gen", "hole", "wm", "term", "editor", "cava", "main"):
         page = page.replace(f'<script src="js/{name}.js"></script>', "")
     page = page.replace("<!doctype html>\n", "<!doctype html>\n" + note, 1)
-    page = page.replace("</body>", "<script>\n" + small + "\n</script>\n</body>")
-    # and minify the page's own whitespace a little
+    page = page.replace("</body>", "<script>\n" + loader + "\n</script>\n</body>")
     page = re.sub(r"\n{2,}", "\n", page)
-    return small, page
+    return small, page, len(gz), len(b64)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
-    small, page = build()
+    small, page, gzlen, b64len = build()
     if a.check:
-        if not OUT.exists() or OUT.read_text() != page:
-            sys.exit("site/arch/foxxyos3.min.html is stale -- run tools/minify_arch.py")
-        print(f"min build is current ({len(page)} bytes)")
+        stale = [p.relative_to(ROOT).as_posix() for p in [OUT, *ENTRY_POINTS]
+                 if not p.exists() or p.read_text() != page]
+        if stale:
+            sys.exit("stale entry pages: " + ", ".join(stale) +
+                     " -- run tools/minify_arch.py")
+        print(f"min build is current ({len(page)} bytes, "
+              f"{gzlen} gzipped, {b64len} base64)")
         return
-    # 1. it must parse
-    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
-        f.write("(function(){'use strict';\n" + small + "\n})();\n")
-        tmp = f.name
-    r = subprocess.run(["node", "--check", tmp], capture_output=True, text=True)
-    if r.returncode:
-        sys.exit(f"the minified bundle does not parse:\n{r.stderr}")
-    # 2. it must contain the same number of declarations as the bundle with only
-    #    its comments removed -- i.e. nothing but whitespace changed
-    no_comments = "\n".join(l for l in BUNDLE.read_text().split("\n")
-                            if l.strip() and not l.strip().startswith("//"))
-    before, after = count_tokens(no_comments), count_tokens(small)
-    for t in COUNTED:
-        if before[t] != after[t]:
-            sys.exit(f"minification changed the number of {t!r}: {before[t]} -> {after[t]}")
-    # 3. and the TS file the tests will load, so the suite can run against it
-    MID.write_text("(function(){\"use strict\";\n" + small + "\n})();\n")
-    OUT.write_text(page)
-    print(f"wrote {OUT.relative_to(ROOT)} ({len(page)} bytes, one file, minified)")
+    for destination in [OUT, *ENTRY_POINTS]:
+        destination.write_text(page)
+    print(f"wrote {OUT.relative_to(ROOT)} ({len(page)} bytes: "
+          f"bundle {len(small)} terser, {gzlen} gzip, {b64len} base64)")
 
 
 if __name__ == "__main__":

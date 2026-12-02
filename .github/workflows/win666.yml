@@ -1,0 +1,106 @@
+name: windows666
+
+# Windows666.exe: the payload on its own, no disk code in it.
+#
+#   build      cross-compile it, prove the show is inside and the disk API is
+#              not, and keep it as an artifact
+#   release    every push to main attaches it to the release for that build
+#
+# The DX edition (boot sector + bugcheck) stays artifact-only in build.yml. This
+# one is safe to hand out: it opens a window, it plays the show, it closes.
+
+on:
+  push:
+    branches: [ "main", "arena/**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CXX: x86_64-w64-mingw32-g++
+  RC:  x86_64-w64-mingw32-windres
+
+jobs:
+  build:
+    name: build Windows666.exe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+
+      - name: build the show and its artwork
+        run: |
+          python3 tools/assets.py
+          make win666
+
+      - name: check it is the show, and only the show
+        run: make check-win666
+
+      - name: the manifest asks for nothing
+        run: |
+          strings -a build/Windows666.exe | grep -qi "asInvoker" \
+            && echo "::notice::asInvoker manifest present" \
+            || { echo "::error title=manifest::Windows666.exe has no asInvoker manifest"; exit 1; }
+          strings -a build/Windows666.exe | grep -qi "requireAdministrator" \
+            && { echo "::error title=manifest::Windows666.exe asks for administrator"; exit 1; } \
+            || echo "::notice::no elevation requested"
+
+      - name: screenshot the show
+        run: |
+          # win666preview drives the same step.h and draws with the same show.h
+          # the exe uses; only text and the pixel backend are substituted
+          g++ -std=c++17 -O2 -I src tools/win666preview.cpp -o build/win666preview
+          ./build/win666preview win666-frames
+          python3 tools/sheet.py win666-frames win666-frames/sheet.png
+          ls -l win666-frames
+
+      - name: checksum
+        run: |
+          cd build && sha256sum Windows666.exe > Windows666.exe.sha256 && cat Windows666.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows666-windows-x64
+          path: |
+            build/Windows666.exe
+            build/Windows666.exe.sha256
+            win666-frames/
+          if-no-files-found: error
+
+      - name: publish
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: win666-${{ github.run_number }}
+          name: Windows 666 - build ${{ github.run_number }}
+          body: |
+            **Windows666.exe** - Windows x64, one file, nothing to install.
+
+            Windows 666 is the fake operating system: five warnings that say
+            what they mean, an installation that turns red at 50 % and asks
+            about a missing file, a cursed desktop with `notes.exe` and a door
+            in the start menu, a story, and `clickme.exe` dragging My Computer
+            into the Recycle Bin.
+
+            **Flashing lights and loud sounds - do not run this if you are
+            photosensitive or epileptic.**
+
+            This edition does **not** touch the disk: no boot sector write, no
+            bugcheck, no administrator rights. It opens a full-screen window,
+            plays the show, and closes. The build checks prove there is no disk
+            API in the image.
+
+            The frames in `win666-frames/` are drawn by the same step machine and
+            the same screens the exe draws, at 1024x768.
+          files: |
+            build/Windows666.exe
+            build/Windows666.exe.sha256
+            win666-frames/sheet.png
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

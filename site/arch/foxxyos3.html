@@ -116,7 +116,7 @@
 <footer>
   Not an emulator: a re-creation of a machine you can see &mdash; a 16-colour frame buffer,
   an 8&times;8 font, an i3-shaped tiling window manager and a black hole that is raytraced
-  every frame, not a video. &middot; <a href="../tos/foxxyos.html">the TempleOS-shaped build</a>
+  every frame, not a video. &middot; foxxyOS 3.0 &ldquo;blackhole&rdquo;
 </footer>
 
 
@@ -2571,6 +2571,28 @@ function startDesktop() {
   lastFrame = performance.now();
   running = true;
   requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- palette --
+// F12 and `theme` swap between foxxyOS's sixteen colours and the stock
+// TempleOS set.  These were called from three places before they existed, so
+// F12 and `theme toggle` threw a ReferenceError on the real desk; the palette
+// plumbing (setPalette, deskMode) was always there, only the switch was not.
+
+function FoxxyDesk() {
+  deskMode = "foxxy";
+  setPalette(DARK);
+}
+
+function TempleDesk() {
+  deskMode = "stock";
+  setPalette(STOCK);
+}
+
+function FoxxyToggle() {
+  if (deskMode === "stock") FoxxyDesk(); else TempleDesk();
+  // The next frame repaints every pixel from PACK, including when animation
+  // effects are disabled with F10.
 }
 
 // ---------------------------------------------------------------- public --

@@ -1,5 +1,25 @@
 # KIC 8462852
 
+## foxxyOS browser preview (current: 3.0 “blackhole”)
+
+Run `python3 tools/serve_site.py --port 8080`, then open Arena's **Live Preview**
+for that port. The default page and saved `/tos/foxxyos.html` preview URLs open
+3.0: the black-hole wallpaper, tiling CMD panes, and Tab to split a pane.
+The 2.x source is retained under `site/tos/` for historical tests; it is not the
+current preview. Do not serve that directory as the site's document root.
+
+`index.html` (repository root), `site/index.html`, `site/tos/index.html`, and
+`site/tos/foxxyos.html` all contain the **actual self-contained 3.0 build**,
+byte-identical to `site/arch/foxxyos3.min.html`. No redirect or iframe navigation
+is required. `tools/minify_arch.py` regenerates all five together, and `--check`
+rejects stale entry files. The old 2.x shell and one-file build are now explicitly
+named `site/tos/legacy.html` and `site/tos/legacy-single.html`.
+
+`vercel.json` publishes `site/` and redirects old entry URLs on future deployments.
+Local file changes do not update an already-published Vercel deployment.
+
+Build and verify with `./foxxy/build.sh` (requires Python 3, Node.js/npm, and g++).
+
 A GDI-ware for a YouTube video. Two binaries, one tree, one shared show.
 
 | | |
@@ -7,6 +27,7 @@ A GDI-ware for a YouTube video. Two binaries, one tree, one shared show.
 | `KIC8462852.exe` | **pure edition.** Paints on the desktop for 60 s, bytebeat at 120 BPM, then repaints and exits. No file, registry, network, process or disk API is imported. Audited in CI. |
 | `KIC8462852DX.exe` | **destructive edition.** Overwrites LBA 0 with its own boot sector, runs the same show, then bugchecks the machine. Virtual machine only. |
 | `KIC8462852DX-xp.exe` | **XP edition.** i386, subsystem 5.1, Windows XP / 2000. Same flow, minus UAC and minus the bugcheck (XP cannot raise one from user mode); ends in `InitiateSystemShutdownExW` with force. |
+| `Windows666.exe` | **Windows 666 on its own.** The same fake-OS payload without the disk write: five warnings, the installer, the desktop, notes.exe, the door and clickme.exe, then the window closes. asInvoker, no boot-sector code, no bugcheck; the image is checked for that in CI. Built with `make win666`. |
 | `kic8462852-boot.img` | 64 MiB bootable GPT image whose LBA 0 is the payload sector, so the sector can be booted and filmed without a disk being written. |
 
 ## when a dialog is in the way: run it with `-diag`

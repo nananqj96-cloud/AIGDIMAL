@@ -365,6 +365,17 @@ static void reportFailure(const wchar_t* why, DWORD err)
 // ---------------------------------------------------------------------------
 //  entry
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+//  the ending runner.h asks for when Windows 666 reaches its last scream
+//
+//  In this edition that is the real bugcheck, and it is why the exe exists.
+//  The XP edition substitutes InitiateSystemShutdownEx through g_bugcheck.
+// ---------------------------------------------------------------------------
+static bool w6DxEnding()
+{
+    return g_bugcheck ? g_bugcheck() : bugcheck();
+}
+
 enum AppMode { APP_RUN = 0, APP_RESTORE = 1, APP_DIAG = 2 };
 
 static int appMain(HINSTANCE hInst, int mode)
@@ -387,6 +398,8 @@ static int appMain(HINSTANCE hInst, int mode)
                     MB_OK | (ok ? MB_ICONINFORMATION : MB_ICONERROR) | MB_TOPMOST);
         return ok ? 0 : 1;
     }
+
+    w6Ending = w6DxEnding;
 
     dpiAware();
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
@@ -464,7 +477,7 @@ static int appMain(HINSTANCE hInst, int mode)
         if (!ran)
         {
             // the window could not be created; still crash, still no way back
-            bool down = g_bugcheck ? g_bugcheck() : bugcheck();
+            bool down = w6DxEnding();
             if (!down)
                 reportFailure(L"the shutdown request was refused by the system.",
                               GetLastError());

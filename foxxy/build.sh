@@ -65,6 +65,14 @@ python3 tools/check_arch.py > build/foxxy/check_arch.log 2>&1 || { cat build/fox
 tail -1 build/foxxy/check_arch.log
 
 echo "[12/12] the tiling, the shell, the editor and cava behave"
+python3 tools/minify_arch.py > build/foxxy/minify_arch.log 2>&1 || { cat build/foxxy/minify_arch.log; exit 1; }
+python3 tools/minify_arch.py --check >> build/foxxy/minify_arch.log 2>&1 || { cat build/foxxy/minify_arch.log; exit 1; }
+tail -1 build/foxxy/minify_arch.log
+python3 tools/test_site_routes.py
+node tools/test_arch_loader.js > build/foxxy/test_arch_loader.log 2>&1 || { cat build/foxxy/test_arch_loader.log; exit 1; }
+tail -1 build/foxxy/test_arch_loader.log
+FOXY_BUNDLE=site/arch/js/core.min.js node tools/test_arch.js > build/foxxy/test_arch_min.log 2>&1 || { cat build/foxxy/test_arch_min.log; exit 1; }
+tail -1 build/foxxy/test_arch_min.log
 node tools/test_arch.js > build/foxxy/test_arch.log 2>&1 || { cat build/foxxy/test_arch.log; exit 1; }
 tail -1 build/foxxy/test_arch.log
 

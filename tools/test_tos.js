@@ -473,11 +473,11 @@ w.x = x0;
 }
 
 // -- the one-file build is the thing that gets hosted, so run that too -----
-// foxxyos.html is index.html with the script inlined.  A stale or mangled
+// legacy-single.html is legacy.html with the archived script inlined.  A stale or mangled
 // inline copy would pass every check above and fail in the browser, so it
 // gets its own context and its own boot.
 {
-  const single = fs.readFileSync(path.join(here, "site/tos/foxxyos.html"), "utf8");
+  const single = fs.readFileSync(path.join(here, "site/tos/legacy-single.html"), "utf8");
   const inline = /<script>\n([\s\S]*?)\n<\/script>/.exec(single);
   ok(!!inline, "the one-file build carries its script inline");
   if (inline) {

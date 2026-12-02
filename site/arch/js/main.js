@@ -362,6 +362,28 @@ function startDesktop() {
   requestAnimationFrame(frame);
 }
 
+// ---------------------------------------------------------------- palette --
+// F12 and `theme` swap between foxxyOS's sixteen colours and the stock
+// TempleOS set.  These were called from three places before they existed, so
+// F12 and `theme toggle` threw a ReferenceError on the real desk; the palette
+// plumbing (setPalette, deskMode) was always there, only the switch was not.
+
+function FoxxyDesk() {
+  deskMode = "foxxy";
+  setPalette(DARK);
+}
+
+function TempleDesk() {
+  deskMode = "stock";
+  setPalette(STOCK);
+}
+
+function FoxxyToggle() {
+  if (deskMode === "stock") FoxxyDesk(); else TempleDesk();
+  // The next frame repaints every pixel from PACK, including when animation
+  // effects are disabled with F10.
+}
+
 // ---------------------------------------------------------------- public --
 function bootAll(c) {
   initCanvas(c);

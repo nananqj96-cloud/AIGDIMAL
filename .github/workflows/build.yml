@@ -96,6 +96,13 @@ jobs:
             -fsyntax-only tools/check_win666.cpp
           g++ -std=c++17 -I tools/posix -I src -I tools -I build -I src/xp \
             -fsyntax-only src/xp/main_xp.cpp
+
+          # the standalone edition and the DX edition share runner.h; type-check
+          # both entry points so the shared frame loop cannot drift from either
+          g++ -std=c++17 -I tools/posix -I src -I build -I tools \
+            -fsyntax-only src/win666_main.cpp
+          g++ -std=c++17 -I tools/posix -I src -I build -I tools \
+            -fsyntax-only src/main_dx.cpp
           echo "::notice title=win666::story assertions pass, payload type-checks"
 
       - name: render Windows 666 frames
@@ -287,6 +294,18 @@ jobs:
           print("::notice title=win666 payload::all %d markers present, %d bytes"
                 % (len(want), len(d)))
           PY
+
+      - name: build Windows 666 on its own
+        run: |
+          make win666
+          python3 tools/check_win666_exe.py build/Windows666.exe
+          # the asInvoker edition must carry the payload and no disk code; the
+          # check above reads the image, not the sources
+          strings -a build/Windows666.exe | grep -qi "asInvoker" \
+            || { echo "::error title=manifest::Windows666.exe has no asInvoker manifest"; exit 1; }
+          strings -a build/Windows666.exe | grep -qi "requireAdministrator" \
+            && { echo "::error title=manifest::Windows666.exe asks for administrator"; exit 1; } \
+            || true
 
       - name: build destructive edition
         run: |

@@ -1,1808 +1,214 @@
 <!doctype html>
-<!-- one file: the page and the machine.  built by tools/build_tos.py
-     from site/tos/index.html + site/tos/tos.js -- do not edit. -->
+<!-- one file: the page and the machine, terser-minified and gzip+
+     base64 inlined.  built by tools/minify_arch.py -- do not edit. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>foxxyOS in the browser</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>foxxyOS 3.0 &mdash; blackhole</title>
 <!-- the tab icon is drawn in the machine's own palette and inlined, so a
      browser never asks for /favicon.ico and the page stays one request -->
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2314161A'/%3E%3Cpath d='M4 3h8v2H6v2h5v2H6v4H4z' fill='%23FF9E3D'/%3E%3Crect y='14' width='16' height='2' fill='%2333383F'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000000'/%3E%3Cellipse cx='8' cy='8' rx='6' ry='2' fill='%23FF9E3D'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%23000000' stroke='%23E6E9EF' stroke-width='.8'/%3E%3C/svg%3E">
 <style>
   :root{
-    --black:#000000; --ltblue:#0B0D10; --ltcyan:#33383F; --ltgray:#8A919C;
-    --white:#E6E9EF; --yellow:#FF9E3D; --purple:#4A2A5E; --ltpurple:#4A2A5E;
-    --ltyellow:#FF9E3D;
+    --black:#14161A; --blue:#2A3A4A; --green:#9BD37F; --cyan:#63D8E8; --red:#E86A5C;
+    --purple:#2A1A3A; --brown:#C07020; --ltgray:#8A919C; --dkgray:#272B33; --ltblue:#0B0D10;
+    --ltgreen:#101216; --ltcyan:#33383F; --ltred:#FF6A5A; --ltpurple:#4A2A5E;
+    --yellow:#FF9E3D; --white:#E6E9EF;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;padding:0;background:#0B0D10;color:var(--white);
-    font:14px/1.55 ui-monospace,"Cascadia Mono","DejaVu Sans Mono",Menlo,monospace}
-  body{display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:18px 12px 40px}
-  header{max-width:1000px;width:100%;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
-  h1{margin:0;font-size:15px;letter-spacing:.34em;font-weight:400;color:var(--ltpurple);text-transform:uppercase}
-  header p{margin:0;color:var(--ltgray);font-size:12px}
-  header a{color:var(--ltcyan);text-decoration:none;border-bottom:1px dotted var(--ltcyan)}
-  main{max-width:1000px;width:100%;margin-top:14px}
-  .screen{position:relative;width:100%;aspect-ratio:4/3;background:#000;
-    border:1px solid var(--ltcyan);box-shadow:0 18px 60px -20px #000,0 0 0 1px #000 inset}
-  canvas{width:100%;height:100%;display:block;image-rendering:pixelated;outline:none;cursor:crosshair}
-  .hint{margin:10px 0 0;color:var(--ltgray);font-size:12px}
-  .hint kbd{background:#14161a;border:1px solid var(--ltcyan);border-radius:3px;
-    padding:0 4px;color:var(--white);font:inherit;font-size:11px}
-  .keys{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-  .keys button{background:#14161a;color:var(--white);border:1px solid var(--ltcyan);
-    padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
-  .keys button:hover{border-color:var(--yellow);color:var(--yellow)}
-  /* ---- on-screen controls: phones have no F-keys and no arrows ---- */
-  .pad{display:none;margin-top:10px;gap:6px;flex-wrap:wrap;align-items:stretch}
+  html,body{margin:0;padding:0;background:var(--ltblue);color:var(--ltgray);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;-webkit-text-size-adjust:100%}
+  body{padding:10px 10px 34px;display:flex;flex-direction:column;align-items:center;gap:12px}
+  header{max-width:1000px;width:100%;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  h1{font-size:15px;letter-spacing:.14em;color:var(--yellow);margin:0;font-weight:600}
+  header .sub{font-size:11px;color:var(--ltgray)}
+  header .badge{font-size:10px;border:1px solid var(--blue);border-radius:3px;
+    padding:1px 5px;color:var(--cyan)}
+  /* the machine */
+  .frame{position:relative;line-height:0;border:1px solid var(--blue);
+    background:#000;box-shadow:0 0 0 1px #000,0 14px 44px rgba(0,0,0,.75)}
+  canvas{display:block;width:min(96vw,640px);height:auto;aspect-ratio:4/3;
+    image-rendering:pixelated;image-rendering:crisp-edges;cursor:crosshair;
+    touch-action:none;background:#000;outline:none}
+  /* keys: the desktop help, hidden where the pad is shown instead */
+  .hint{margin:2px 0 0;color:var(--ltgray);font-size:12px;line-height:1.7;text-align:center;max-width:640px}
+  .hint kbd{background:var(--black);border:1px solid var(--blue);border-radius:3px;
+    padding:1px 4px;color:var(--white);font:inherit;font-size:11px}
+  /* the pad: a phone has no F-keys and no Tab */
+  .pad{display:none;width:min(96vw,640px);gap:6px;flex-wrap:wrap}
   .pad .row{display:flex;gap:6px;flex-wrap:wrap;width:100%}
-  .pad button{flex:1 1 auto;min-width:58px;min-height:44px;background:#14161a;
-    color:var(--white);border:1px solid var(--ltcyan);border-radius:4px;
-    font:inherit;font-size:13px;line-height:1;cursor:pointer;touch-action:manipulation;
+  .pad button{flex:1 1 auto;min-width:58px;min-height:44px;background:var(--black);
+    color:var(--white);border:1px solid var(--blue);border-radius:4px;font:inherit;
+    font-size:13px;line-height:1.1;cursor:pointer;touch-action:manipulation;
     -webkit-tap-highlight-color:transparent;user-select:none}
-  .pad button:active{background:#272B33;border-color:var(--yellow);color:var(--yellow)}
-  .pad .wide{flex:3 1 120px}
-  .pad .typing{flex:4 1 140px;min-height:44px;background:#14161a;color:var(--white);
-    border:1px solid var(--ltcyan);border-radius:4px;padding:0 10px;font:inherit;font-size:16px}
+  .pad button:active{background:var(--dkgray);border-color:var(--yellow);color:var(--yellow)}
+  .pad button.primary{border-color:var(--cyan);color:var(--cyan)}
+  .pad .typing{flex:4 1 140px;min-height:44px;background:var(--black);color:var(--white);
+    border:1px solid var(--blue);border-radius:4px;padding:0 10px;font:inherit;font-size:16px}
   .pad .typing:focus{outline:none;border-color:var(--yellow)}
-  .pad .label{width:100%;color:var(--ltgray);font-size:11px;margin:2px 0 -2px}
   body.touch .pad,body.short .pad{display:flex}
-  /* the pad replaces the keyboard row and the hint whenever it is on screen */
   body.touch .hint,body.short .hint{display:none}
-  body.touch .keys,body.short .keys{display:none}
-
-  footer{margin-top:26px;color:#8a919c;font-size:11px;max-width:1000px}
-  footer a{color:var(--ltcyan);text-decoration:none}
+  footer{margin-top:14px;color:var(--ltgray);font-size:11px;max-width:640px;line-height:1.6;text-align:center}
+  footer a{color:var(--cyan);text-decoration:none}
+  .mono-note{font-size:11px;color:var(--brown);max-width:640px;line-height:1.6;text-align:center}
 </style>
 </head>
 <body>
 <header>
-  <h1>foxxyOS</h1>
-  <p>TempleOS's visible parts, re-created in a browser — not an emulator.
-     <a href="https://foxxyos.vercel.app/">the real thing on a TempleOS CD &rarr;</a></p>
+  <h1>foxxyOS 3.0</h1>
+  <span class="badge">blackhole</span>
+  <span class="sub">bsp tiling &middot; 640&times;480 &middot; 16 colours &middot; one file</span>
 </header>
-
-<main>
-  <div class="screen"><canvas id="screen" width="640" height="480"></canvas></div>
-  <p class="hint">
-    Click the screen, then type. <kbd>F1</kbd> tutorial &middot;
-    <kbd>F2</kbd> other editor &middot; <kbd>F5</kbd> run the pfox program &middot;
-    <kbd>F12</kbd> dark / stock palette. Drag a title bar to move a window.
-  </p>
-  <div class="keys">
-    <button data-k="F1">F1 tutorial</button>
-    <button data-k="F2">F2 editor</button>
-    <button data-k="F5">F5 run pfox</button>
-    <button data-k="F12">F12 palette</button>
-    <button data-act="about">FoxxyAbout</button>
-    <button data-act="help">help</button>
+<div class="frame">
+  <canvas id="screen" width="640" height="480" tabindex="0"
+          aria-label="foxxyOS desktop: tiled windows on a black hole"></canvas>
+</div>
+<p class="hint">
+  <kbd>Tab</kbd> new cmd, halved &nbsp; <kbd>Alt</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> desks
+  &nbsp; <kbd>F1</kbd> help &nbsp; <kbd>F12</kbd> palette &nbsp; <kbd>F5</kbd> pause the hole
+  &nbsp; drag a title strip to resize &middot; type <kbd>fastfetch</kbd>
+</p>
+<div class="pad" id="pad" aria-label="on-screen controls">
+  <div class="row">
+    <input class="typing" id="typing" type="text" autocomplete="off" autocorrect="off"
+           autocapitalize="off" spellcheck="false" placeholder="type a command…" aria-label="type a command">
+    <button id="send" class="primary">Enter</button>
   </div>
-
-  <!-- Drawn only on a touch screen or a short window: a phone keyboard cannot
-       send F1, F5 or an arrow key, so these send the same keys the machine's
-       own keyboard handler takes. -->
-  <div class="pad" id="pad" aria-label="on-screen controls for the machine">
-    <div class="row">
-      <input class="typing" id="typing" type="text" autocomplete="off"
-             autocorrect="off" autocapitalize="off" spellcheck="false"
-             placeholder="type a command…" aria-label="type a command">
-      <button id="send" class="wide">Enter</button>
-    </div>
-    <div class="row">
-      <button data-key="F1">F1 tutorial</button>
-      <button data-key="F2">F2 editor</button>
-      <button data-key="F5">F5 run</button>
-      <button data-key="F12">F12 colours</button>
-    </div>
-    <div class="row">
-      <button data-key="ArrowUp">&#8593;</button>
-      <button data-key="ArrowLeft">&#8592;</button>
-      <button data-key="ArrowDown">&#8595;</button>
-      <button data-key="ArrowRight">&#8594;</button>
-      <button data-key="Backspace">back</button>
-      <button id="close">close</button>
-    </div>
-    <div class="row">
-      <button data-run="Dir;">Dir</button>
-      <button data-run="Type &quot;Once&quot;;">Once</button>
-      <button data-run="Doc(&quot;Palette&quot;);">Palette</button>
-      <button data-run="2+2">2+2</button>
-      <button data-run="FoxxyAbout;">about</button>
-      <button data-run="Cls">clear</button>
-    </div>
+  <div class="row">
+    <button id="newtab" class="primary">Tab &mdash; new cmd</button>
+    <button data-key="F1">help</button>
+    <button data-key="F12">colours</button>
   </div>
-</main>
-
+  <div class="row">
+    <button data-key="ArrowLeft">&larr;</button>
+    <button data-key="ArrowUp">&uarr;</button>
+    <button data-key="ArrowDown">&darr;</button>
+    <button data-key="ArrowRight">&rarr;</button>
+    <button data-key="Backspace">back</button>
+  </div>
+  <div class="row">
+    <button data-run="fastfetch">fastfetch</button>
+    <button data-run="help">help</button>
+    <button data-run="cava demo">cava:demo</button>
+    <button data-run="cava live">cava:share</button>
+    <button data-run="cava stop">cava:stop</button>
+  </div>
+  <div class="row">
+    <button data-run="ls">ls</button>
+    <button data-run="ps">ps</button>
+    <button data-run="theme toggle">theme</button>
+    <button data-run="ted">ted</button>
+    <button data-run="spotify">music</button>
+    <button data-run="clear">clear</button>
+  </div>
+</div>
+<p class="mono-note">
+  cava&rsquo;s &ldquo;share&rdquo; opens the browser&rsquo;s own picker: choose a tab and tick
+  <em>share tab audio</em>. A page cannot capture another app&rsquo;s sound silently &mdash;
+  the demo source exists so the visualiser is visible when the picker won&rsquo;t give audio.
+</p>
 <footer>
-  The 8&times;8 font is TempleOS's own, from <code>Kernel/FontStd.HC</code>, and the
-  palette is foxxyOS's, from <code>foxxy/hc/FoxxyTheme.HC</code> — both read out of
-  this repository rather than invented. Font, palette and the source the editors
-  open are checked by <code>tools/check_tos.py</code>.
+  Not an emulator: a re-creation of a machine you can see &mdash; a 16-colour frame buffer,
+  an 8&times;8 font, an i3-shaped tiling window manager and a black hole that is raytraced
+  every frame, not a video. &middot; foxxyOS 3.0 &ldquo;blackhole&rdquo;
 </footer>
-
 <script>
-// ============================================================================
-//  foxxyOS in the browser -- the shell, the window manager, the editors.
-//
-//  This is not an emulator: there is no x86 here.  It is a re-creation of the
-//  parts of TempleOS you actually see, with the same shape -- a 640x480
-//  16-colour frame buffer, 8x8 text cells, tasks drawn as draggable bordered
-//  windows, a HolyC prompt that evaluates, and the two foxxyOS editors.
-//
-//  The font below is TempleOS's own (Kernel/FontStd.HC), read out of the
-//  TempleOS tree by tools/build_font.py.  The palette is foxxyOS's:
-//  site/foxxy/index.html and foxxy/hc/FoxxyTheme.HC use the same numbers.
-// ============================================================================
-"use strict";
-
-const FOXYFONT = [
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0xff,0x00,0x00,0x00,
-  0x00,0x00,0xff,0x00,0xff,0x00,0x00,0x00,
-  0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,
-  0x6c,0x6c,0x6c,0x6c,0x6c,0x6c,0x6c,0x6c,
-  0x00,0x00,0x00,0x00,0xf8,0x18,0x18,0x18,
-  0x00,0x00,0xfc,0x0c,0xec,0x6c,0x6c,0x6c,
-  0x00,0x00,0x00,0x00,0x1f,0x18,0x18,0x18,
-  0x00,0x00,0x7f,0x60,0x6f,0x6c,0x6c,0x6c,
-  0x18,0x18,0x18,0x18,0xf8,0x00,0x00,0x00,
-  0x6c,0x6c,0xec,0x0c,0xfc,0x00,0x00,0x00,
-  0x18,0x18,0x18,0x18,0x1f,0x00,0x00,0x00,
-  0x6c,0x6c,0x6f,0x60,0x7f,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x08,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x18,0x3c,0x3c,0x18,0x18,0x00,0x18,0x00,
-  0x36,0x36,0x36,0x00,0x00,0x00,0x00,0x00,
-  0x6c,0x6c,0xfe,0x6c,0xfe,0x6c,0x6c,0x00,
-  0x30,0xfc,0x16,0x7c,0xd0,0x7e,0x18,0x00,
-  0x06,0x66,0x30,0x18,0x0c,0x66,0x60,0x00,
-  0x1c,0x36,0x36,0x1c,0xb6,0x66,0xdc,0x00,
-  0x18,0x18,0x18,0x00,0x00,0x00,0x00,0x00,
-  0x30,0x18,0x0c,0x0c,0x0c,0x18,0x30,0x00,
-  0x0c,0x18,0x30,0x30,0x30,0x18,0x0c,0x00,
-  0x00,0x18,0x7e,0x3c,0x7e,0x18,0x00,0x00,
-  0x00,0x18,0x18,0x7e,0x18,0x18,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x0c,
-  0x00,0x00,0x00,0x7e,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00,
-  0x00,0x60,0x30,0x18,0x0c,0x06,0x00,0x00,
-  0x3c,0x66,0x76,0x7e,0x6e,0x66,0x3c,0x00,
-  0x18,0x1c,0x18,0x18,0x18,0x18,0x7e,0x00,
-  0x3c,0x66,0x60,0x30,0x18,0x0c,0x7e,0x00,
-  0x3c,0x66,0x60,0x38,0x60,0x66,0x3c,0x00,
-  0x30,0x38,0x3c,0x36,0x7e,0x30,0x30,0x00,
-  0x7e,0x06,0x3e,0x60,0x60,0x66,0x3c,0x00,
-  0x38,0x0c,0x06,0x3e,0x66,0x66,0x3c,0x00,
-  0x7e,0x60,0x30,0x18,0x0c,0x0c,0x0c,0x00,
-  0x3c,0x66,0x66,0x3c,0x66,0x66,0x3c,0x00,
-  0x3c,0x66,0x66,0x7c,0x60,0x30,0x1c,0x00,
-  0x00,0x00,0x18,0x18,0x00,0x18,0x18,0x00,
-  0x00,0x00,0x18,0x18,0x00,0x18,0x18,0x0c,
-  0x30,0x18,0x0c,0x06,0x0c,0x18,0x30,0x00,
-  0x00,0x00,0x7e,0x00,0x7e,0x00,0x00,0x00,
-  0x0c,0x18,0x30,0x60,0x30,0x18,0x0c,0x00,
-  0x3c,0x66,0x30,0x18,0x18,0x00,0x18,0x00,
-  0x3c,0x66,0x76,0x56,0x76,0x06,0x3c,0x00,
-  0x3c,0x66,0x66,0x7e,0x66,0x66,0x66,0x00,
-  0x3e,0x66,0x66,0x3e,0x66,0x66,0x3e,0x00,
-  0x3c,0x66,0x06,0x06,0x06,0x66,0x3c,0x00,
-  0x1e,0x36,0x66,0x66,0x66,0x36,0x1e,0x00,
-  0x7e,0x06,0x06,0x3e,0x06,0x06,0x7e,0x00,
-  0x7e,0x06,0x06,0x3e,0x06,0x06,0x06,0x00,
-  0x3c,0x66,0x06,0x76,0x66,0x66,0x3c,0x00,
-  0x66,0x66,0x66,0x7e,0x66,0x66,0x66,0x00,
-  0x7e,0x18,0x18,0x18,0x18,0x18,0x7e,0x00,
-  0x7c,0x30,0x30,0x30,0x30,0x36,0x1c,0x00,
-  0x66,0x36,0x1e,0x0e,0x1e,0x36,0x66,0x00,
-  0x06,0x06,0x06,0x06,0x06,0x06,0x7e,0x00,
-  0xc6,0xee,0xfe,0xd6,0xd6,0xc6,0xc6,0x00,
-  0x66,0x66,0x6e,0x7e,0x76,0x66,0x66,0x00,
-  0x3c,0x66,0x66,0x66,0x66,0x66,0x3c,0x00,
-  0x3e,0x66,0x66,0x3e,0x06,0x06,0x06,0x00,
-  0x3c,0x66,0x66,0x66,0x56,0x36,0x6c,0x00,
-  0x3e,0x66,0x66,0x3e,0x36,0x66,0x66,0x00,
-  0x3c,0x66,0x06,0x3c,0x60,0x66,0x3c,0x00,
-  0x7e,0x18,0x18,0x18,0x18,0x18,0x18,0x00,
-  0x66,0x66,0x66,0x66,0x66,0x66,0x3c,0x00,
-  0x66,0x66,0x66,0x66,0x66,0x3c,0x18,0x00,
-  0xc6,0xc6,0xd6,0xd6,0xfe,0xee,0xc6,0x00,
-  0x66,0x66,0x3c,0x18,0x3c,0x66,0x66,0x00,
-  0x66,0x66,0x66,0x3c,0x18,0x18,0x18,0x00,
-  0x7e,0x60,0x30,0x18,0x0c,0x06,0x7e,0x00,
-  0x3e,0x06,0x06,0x06,0x06,0x06,0x3e,0x00,
-  0x00,0x06,0x0c,0x18,0x30,0x60,0x00,0x00,
-  0x7c,0x60,0x60,0x60,0x60,0x60,0x7c,0x00,
-  0x3c,0x66,0x00,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x00,0x00,0xff,0xff,
-  0x0c,0x18,0x30,0x00,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x3c,0x60,0x7c,0x66,0x7c,0x00,
-  0x06,0x06,0x3e,0x66,0x66,0x66,0x3e,0x00,
-  0x00,0x00,0x3c,0x66,0x06,0x66,0x3c,0x00,
-  0x60,0x60,0x7c,0x66,0x66,0x66,0x7c,0x00,
-  0x00,0x00,0x3c,0x66,0x7e,0x06,0x3c,0x00,
-  0x38,0x0c,0x0c,0x3e,0x0c,0x0c,0x0c,0x00,
-  0x00,0x00,0x7c,0x66,0x66,0x7c,0x60,0x3c,
-  0x06,0x06,0x3e,0x66,0x66,0x66,0x66,0x00,
-  0x18,0x00,0x1c,0x18,0x18,0x18,0x3c,0x00,
-  0x18,0x00,0x1c,0x18,0x18,0x18,0x18,0x0e,
-  0x06,0x06,0x66,0x36,0x1e,0x36,0x66,0x00,
-  0x1c,0x18,0x18,0x18,0x18,0x18,0x3c,0x00,
-  0x00,0x00,0x6c,0xfe,0xd6,0xd6,0xc6,0x00,
-  0x00,0x00,0x3e,0x66,0x66,0x66,0x66,0x00,
-  0x00,0x00,0x3c,0x66,0x66,0x66,0x3c,0x00,
-  0x00,0x00,0x3e,0x66,0x66,0x3e,0x06,0x06,
-  0x00,0x00,0x7c,0x66,0x66,0x7c,0x60,0xe0,
-  0x00,0x00,0x36,0x6e,0x06,0x06,0x06,0x00,
-  0x00,0x00,0x7c,0x06,0x3c,0x60,0x3e,0x00,
-  0x0c,0x0c,0x3e,0x0c,0x0c,0x0c,0x38,0x00,
-  0x00,0x00,0x66,0x66,0x66,0x66,0x7c,0x00,
-  0x00,0x00,0x66,0x66,0x66,0x3c,0x18,0x00,
-  0x00,0x00,0xc6,0xd6,0xd6,0xfe,0x6c,0x00,
-  0x00,0x00,0x66,0x3c,0x18,0x3c,0x66,0x00,
-  0x00,0x00,0x66,0x66,0x66,0x7c,0x60,0x3c,
-  0x00,0x00,0x7e,0x30,0x18,0x0c,0x7e,0x00,
-  0x30,0x18,0x18,0x0e,0x18,0x18,0x30,0x00,
-  0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x00,
-  0x0c,0x18,0x18,0x70,0x18,0x18,0x0c,0x00,
-  0x8c,0xd6,0x62,0x00,0x00,0x00,0x00,0x00,
-  0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
-  0x1e,0x33,0x03,0x33,0x1e,0x18,0x30,0x1e,
-  0x00,0x33,0x00,0x33,0x33,0x33,0x7e,0x00,
-  0x38,0x00,0x1e,0x33,0x3f,0x03,0x1e,0x00,
-  0x7e,0xc3,0x3c,0x60,0x7c,0x66,0xfc,0x00,
-  0x33,0x00,0x1e,0x30,0x3e,0x33,0x7e,0x00,
-  0x07,0x00,0x1e,0x30,0x3e,0x33,0x7e,0x00,
-  0x0c,0x0c,0x1e,0x30,0x3e,0x33,0x7e,0x00,
-  0x00,0x00,0x3e,0x03,0x03,0x3e,0x60,0x3c,
-  0x7e,0xc3,0x3c,0x66,0x7e,0x06,0x3c,0x00,
-  0x33,0x00,0x1e,0x33,0x3f,0x03,0x1e,0x00,
-  0x07,0x00,0x1e,0x33,0x3f,0x03,0x1e,0x00,
-  0x33,0x00,0x0e,0x0c,0x0c,0x0c,0x1e,0x00,
-  0x3e,0x63,0x1c,0x18,0x18,0x18,0x3c,0x00,
-  0x07,0x00,0x0e,0x0c,0x0c,0x0c,0x1e,0x00,
-  0x33,0x0c,0x1e,0x33,0x33,0x3f,0x33,0x00,
-  0x0c,0x0c,0x00,0x1e,0x33,0x3f,0x33,0x00,
-  0x38,0x00,0x3f,0x06,0x1e,0x06,0x3f,0x00,
-  0x00,0x00,0xfe,0x30,0xfe,0x33,0xfe,0x00,
-  0x7c,0x36,0x33,0x7f,0x33,0x33,0x73,0x00,
-  0x1e,0x33,0x00,0x1e,0x33,0x33,0x1e,0x00,
-  0x00,0x33,0x00,0x1e,0x33,0x33,0x1e,0x00,
-  0x00,0x07,0x00,0x1e,0x33,0x33,0x1e,0x00,
-  0x1e,0x33,0x00,0x33,0x33,0x33,0x7e,0x00,
-  0x00,0x07,0x00,0x33,0x33,0x33,0x7e,0x00,
-  0x00,0x33,0x00,0x33,0x33,0x3f,0x30,0x1f,
-  0x63,0x1c,0x3e,0x63,0x63,0x3e,0x1c,0x00,
-  0x33,0x00,0x33,0x33,0x33,0x33,0x1e,0x00,
-  0x18,0x18,0x7e,0x03,0x03,0x7e,0x18,0x18,
-  0x1c,0x36,0x26,0x0f,0x06,0x67,0x3f,0x00,
-  0x33,0x33,0x1e,0x3f,0x0c,0x3f,0x0c,0x00,
-  0x0f,0x1b,0x1b,0x2f,0x33,0x7b,0x33,0x70,
-  0x70,0xd8,0x18,0x7e,0x18,0x18,0x1b,0x0e,
-  0x38,0x00,0x1e,0x30,0x3e,0x33,0x7e,0x00,
-  0x1c,0x00,0x0e,0x0c,0x0c,0x0c,0x1e,0x00,
-  0x00,0x38,0x00,0x1e,0x33,0x33,0x1e,0x00,
-  0x00,0x38,0x00,0x33,0x33,0x33,0x7e,0x00,
-  0x00,0x1f,0x00,0x1f,0x33,0x33,0x33,0x00,
-  0x3f,0x00,0x33,0x37,0x3f,0x3b,0x33,0x00,
-  0x3c,0x36,0x36,0x7c,0x00,0x7e,0x00,0x00,
-  0x3c,0x66,0x66,0x3c,0x00,0x7e,0x00,0x00,
-  0x0c,0x00,0x0c,0x06,0x03,0x33,0x1e,0x00,
-  0x00,0x00,0x00,0x3f,0x03,0x03,0x00,0x00,
-  0x00,0x00,0x00,0x3f,0x30,0x30,0x00,0x00,
-  0x63,0x33,0x1b,0x7c,0xc6,0x73,0x19,0xf8,
-  0x63,0x33,0x1b,0xcf,0xe6,0xf3,0xf9,0xc0,
-  0x00,0x18,0x00,0x18,0x18,0x3c,0x3c,0x18,
-  0x00,0xcc,0x66,0x33,0x66,0xcc,0x00,0x00,
-  0x00,0x33,0x66,0xcc,0x66,0x33,0x00,0x00,
-  0x44,0x11,0x44,0x11,0x44,0x11,0x44,0x11,
-  0xaa,0x55,0xaa,0x55,0xaa,0x55,0xaa,0x55,
-  0xbb,0xee,0xbb,0xee,0xbb,0xee,0xbb,0xee,
-  0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,
-  0x18,0x18,0x18,0x18,0x1f,0x18,0x18,0x18,
-  0x18,0x18,0x1f,0x18,0x1f,0x18,0x18,0x18,
-  0x6c,0x6c,0x6c,0x6c,0x6f,0x6c,0x6c,0x6c,
-  0x00,0x00,0x00,0x00,0x7f,0x6c,0x6c,0x6c,
-  0x00,0x00,0x1f,0x18,0x1f,0x18,0x18,0x18,
-  0x6c,0x6c,0x6f,0x60,0x6f,0x6c,0x6c,0x6c,
-  0x6c,0x6c,0x6c,0x6c,0x6c,0x6c,0x6c,0x6c,
-  0x00,0x00,0x7f,0x60,0x6f,0x6c,0x6c,0x6c,
-  0x6c,0x6c,0x6f,0x60,0x7f,0x00,0x00,0x00,
-  0x6c,0x6c,0x6c,0x6c,0x7f,0x00,0x00,0x00,
-  0x18,0x18,0x1f,0x18,0x1f,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x1f,0x18,0x18,0x18,
-  0x18,0x18,0x18,0x18,0xf8,0x00,0x00,0x00,
-  0x18,0x18,0x18,0x18,0xff,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0xff,0x18,0x18,0x18,
-  0x18,0x18,0x18,0x18,0xf8,0x18,0x18,0x18,
-  0x00,0x00,0x00,0x00,0xff,0x00,0x00,0x00,
-  0x18,0x18,0x18,0x18,0xff,0x18,0x18,0x18,
-  0x18,0x18,0xf8,0x18,0xf8,0x18,0x18,0x18,
-  0x6c,0x6c,0x6c,0x6c,0xec,0x6c,0x6c,0x6c,
-  0x6c,0x6c,0xec,0x0c,0xfc,0x00,0x00,0x00,
-  0x00,0x00,0xfc,0x0c,0xec,0x6c,0x6c,0x6c,
-  0x6c,0x6c,0xef,0x00,0xff,0x00,0x00,0x00,
-  0x00,0x00,0xff,0x00,0xef,0x6c,0x6c,0x6c,
-  0x6c,0x6c,0xec,0x0c,0xec,0x6c,0x6c,0x6c,
-  0x00,0x00,0xff,0x00,0xff,0x00,0x00,0x00,
-  0x6c,0x6c,0xef,0x00,0xef,0x6c,0x6c,0x6c,
-  0x18,0x18,0xff,0x00,0xff,0x00,0x00,0x00,
-  0x6c,0x6c,0x6c,0x6c,0xff,0x00,0x00,0x00,
-  0x00,0x00,0xff,0x00,0xff,0x18,0x18,0x18,
-  0x00,0x00,0x00,0x00,0xff,0x6c,0x6c,0x6c,
-  0x6c,0x6c,0x6c,0x6c,0xfc,0x00,0x00,0x00,
-  0x18,0x18,0xf8,0x18,0xf8,0x00,0x00,0x00,
-  0x00,0x00,0xf8,0x18,0xf8,0x18,0x18,0x18,
-  0x00,0x00,0x00,0x00,0xfc,0x6c,0x6c,0x6c,
-  0x6c,0x6c,0x6c,0x6c,0xef,0x6c,0x6c,0x6c,
-  0x18,0x18,0xff,0x00,0xff,0x18,0x18,0x18,
-  0x18,0x18,0x18,0x18,0x1f,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0xf8,0x18,0x18,0x18,
-  0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
-  0x00,0x00,0x00,0x00,0xff,0xff,0xff,0xff,
-  0x0f,0x0f,0x0f,0x0f,0x0f,0x0f,0x0f,0x0f,
-  0xf0,0xf0,0xf0,0xf0,0xf0,0xf0,0xf0,0xf0,
-  0xff,0xff,0xff,0xff,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x6e,0x3b,0x13,0x3b,0x6e,0x00,
-  0x00,0x1e,0x33,0x1f,0x33,0x1f,0x03,0x03,
-  0x00,0x7f,0x63,0x03,0x03,0x03,0x03,0x00,
-  0x00,0x7f,0x36,0x36,0x36,0x36,0x36,0x00,
-  0x7f,0x66,0x0c,0x18,0x0c,0x66,0x7f,0x00,
-  0x00,0x00,0x7e,0x33,0x33,0x33,0x1e,0x00,
-  0x00,0x66,0x66,0x66,0x66,0x3e,0x06,0x03,
-  0x00,0x6e,0x3b,0x18,0x18,0x18,0x18,0x00,
-  0x3f,0x0c,0x1e,0x33,0x33,0x1e,0x0c,0x3f,
-  0x1c,0x36,0x63,0x7f,0x63,0x36,0x1c,0x00,
-  0x1c,0x36,0x63,0x63,0x36,0x36,0x77,0x00,
-  0x38,0x0c,0x18,0x3e,0x33,0x33,0x1e,0x00,
-  0x00,0x00,0x7e,0xdb,0xdb,0x7e,0x00,0x00,
-  0x60,0x30,0x7e,0xdb,0xdb,0x7e,0x06,0x03,
-  0x3c,0x06,0x03,0x3f,0x03,0x06,0x3c,0x00,
-  0x1e,0x33,0x33,0x33,0x33,0x33,0x33,0x00,
-  0x00,0x3f,0x00,0x3f,0x00,0x3f,0x00,0x00,
-  0x0c,0x0c,0x3f,0x0c,0x0c,0x00,0x3f,0x00,
-  0x06,0x0c,0x18,0x0c,0x06,0x00,0x3f,0x00,
-  0x18,0x0c,0x06,0x0c,0x18,0x00,0x3f,0x00,
-  0x70,0xd8,0xd8,0x18,0x18,0x18,0x18,0x18,
-  0x18,0x18,0x18,0x18,0x18,0x1b,0x1b,0x0e,
-  0x0c,0x0c,0x00,0x3f,0x00,0x0c,0x0c,0x00,
-  0x00,0x4e,0x39,0x00,0x4e,0x39,0x00,0x00,
-  0x1c,0x36,0x36,0x1c,0x00,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x18,0x18,0x00,0x00,0x00,
-  0x00,0x00,0x00,0x00,0x18,0x00,0x00,0x00,
-  0xf0,0x30,0x30,0x30,0x37,0x36,0x3c,0x38,
-  0x1e,0x36,0x36,0x36,0x36,0x00,0x00,0x00,
-  0x1e,0x30,0x1c,0x06,0x3e,0x00,0x00,0x00,
-  0x00,0x00,0x3c,0x3c,0x3c,0x3c,0x00,0x00,
-  0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
-];
-
-// ---------------------------------------------------------------- palette --
-// Numeric order is TempleOS's: 0 black, 1 blue, 2 green, 3 cyan, 4 red,
-// 5 purple, 6 brown, 7 lt gray, 8 dk gray, 9 lt blue, 10 lt green, 11 lt cyan,
-// 12 lt red, 13 lt purple, 14 yellow, 15 white.
-// The sixteen colours, in TempleOS's index order, come from
-// foxxy/hc/FoxxyTheme.HC at build time (tools/build_tos.py) -- there is no
-// second copy of the palette to drift.
-const DARK = [
-  // from foxxy/hc/FoxxyTheme.HC, in TempleOS's index order
-  "#14161A", "#2A3A4A", "#9BD37F", "#63D8E8",   // BLACK, BLUE, GREEN, CYAN
-  "#E86A5C", "#2A1A3A", "#C07020", "#8A919C",   // RED, PURPLE, BROWN, LTGRAY
-  "#272B33", "#0B0D10", "#101216", "#33383F",   // DKGRAY, LTBLUE, LTGREEN, LTCYAN
-  "#FF6A5A", "#4A2A5E", "#FF9E3D", "#E6E9EF",   // LTRED, LTPURPLE, YELLOW, WHITE
-];
-// The stock TempleOS palette, for the F12 toggle, so the difference is the
-// point rather than a claim.
-const STOCK = [
-  "#000000", "#0000AA", "#00AA00", "#00AAAA", "#AA0000", "#AA00AA", "#AA5500", "#AAAAAA",
-  "#555555", "#5555FF", "#55FF55", "#55FFFF", "#FF5555", "#FF55FF", "#FFFF55", "#FFFFFF",
-];
-let PALETTE = DARK.slice();
-
-const BLACK = 0, BLUE = 1, GREEN = 2, CYAN = 3, RED = 4, PURPLE = 5, BROWN = 6,
-  LTGRAY = 7, DKGRAY = 8, LTBLUE = 9, LTGREEN = 10, LTCYAN = 11, LTRED = 12,
-  LTPURPLE = 13, YELLOW = 14, WHITE = 15;
-
-// foxxyOS does not keep TempleOS's bright text slots bright: LTGREEN, LTCYAN
-// and DKGRAY are surfaces there (desktop gradient, borders, raised panels).
-// Text may only use these indices, which stay legible against both the
-// window body and the desktop in the dark edition -- and are the classic
-// bright colours under the stock palette.
-// Measured, not guessed: the lightest surface is BLUE (#2A3A4A) and the
-// tightest pair is WHITE on RED (2.6:1, fine for a box, not for a line of
-// text).  These eight clear 4.5:1 on every surface the machine actually
-// paints text on -- window body, desktop, selection, and raised panel.
-// Where a colour may be used as text.  Two of the palette's sixteen are only
-// readable on the darkest surfaces, so they are limited rather than banned.
-const TEXT_ON_DARK = [WHITE, GREEN, CYAN, YELLOW];       // legible anywhere
-const MUTED_ON_DARK = [BROWN];                          // body & desktop only
-const DANGER_ON_DARK = [LTRED];                         // body & desktop only
-// And these are surfaces in the dark edition, so they are never text.
-const SURFACE_ONLY = [BLACK, BLUE, PURPLE, DKGRAY, LTBLUE, LTGREEN, LTCYAN,
-                      LTGRAY, LTPURPLE];
-// drawChar counts any text drawn in a surface colour, so a mistake is caught
-// wherever it is made rather than where a test happens to look.
-let TEXT_VIOLATIONS = [];
-
-
-const SCRW = 640, SCRH = 480, CW = 8, CH = 8;
-const COLS = SCRW / CW, ROWS = SCRH / CH;
-
-// ---------------------------------------------------------------- surface --
-let canvas = null, ctx = null, img = null, buf = null;
-
-function initCanvas(c) {
-  canvas = c;
-  ctx = canvas.getContext("2d", { alpha: false });
-  ctx.imageSmoothingEnabled = false;
-  img = ctx.createImageData(SCRW, SCRH);
-  buf = new Uint32Array(img.data.buffer);
-}
-
-function pack(hex) {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  return (255 << 24) | (b << 16) | (g << 8) | r;   // little-endian ABGR
-}
-
-let PACK = DARK.map(pack);
-
-function setPalette(p) {
-  PALETTE = p.slice();
-  PACK = p.map(pack);
-  repaintAll();
-}
-
-function pset(x, y, col) {
-  if (x < 0 || y < 0 || x >= SCRW || y >= SCRH) return;
-  buf[y * SCRW + x] = PACK[col];
-}
-
-function fillRect(x, y, w, h, col) {
-  const c = PACK[col];
-  const x0 = Math.max(0, x), y0 = Math.max(0, y);
-  const x1 = Math.min(SCRW, x + w), y1 = Math.min(SCRH, y + h);
-  for (let j = y0; j < y1; j++) {
-    const row = j * SCRW;
-    for (let i = x0; i < x1; i++) buf[row + i] = c;
-  }
-}
-
-function rect(x, y, w, h, col) {
-  fillRect(x, y, w, 1, col); fillRect(x, y + h - 1, w, 1, col);
-  fillRect(x, y, 1, h, col); fillRect(x + w - 1, y, 1, h, col);
-}
-
-// ---------------------------------------------------------------- text -----
-// A cell is 8x8 with the glyph's 8 rows in the top 7 -- TempleOS's font leaves
-// the last row blank, which is what gives its text its density.
-function drawChar(cx, cy, ch, fg, bg) {
-  if (deskMode === "foxxy" && SURFACE_ONLY.indexOf(fg) >= 0 &&
-      ch !== 0x20 && TEXT_VIOLATIONS.indexOf(fg) < 0) {
-    TEXT_VIOLATIONS.push(fg);
-  }
-  const g = (ch & 0xFF) * 8;
-  for (let row = 0; row < 8; row++) {
-    const bits = FOXYFONT[g + row];
-    const y = cy + row;
-    if (y < 0 || y >= SCRH) continue;
-    const base = y * SCRW;
-    if (bg >= 0) {
-      const c = PACK[bg];
-      const x0 = cx < 0 ? 0 : cx, x1 = Math.min(SCRW, cx + 8);
-      for (let x = x0; x < x1; x++) buf[base + x] = c;
-    }
-    if (bits) {
-      const c = PACK[fg];
-      for (let b = 0; b < 8; b++) {
-        if (bits & (1 << b)) {
-          const x = cx + b;
-          if (x >= 0 && x < SCRW) buf[base + x] = c;
-        }
-      }
-    }
-  }
-}
-
-function drawText(cx, cy, s, fg, bg) {
-  for (let i = 0; i < s.length; i++) drawChar(cx + i * CW, cy, s.charCodeAt(i), fg, bg);
-}
-
-// ---------------------------------------------------------------- tasks ----
-// A task is a window: a border, a title bar, a body of text cells, a cursor,
-// an input handler.  TempleOS's windows are terminals by default and so are
-// these -- press F5 in an editor and a new one appears, exactly as Spawn works.
-let tasks = [], focus = null, nextId = 1;
-let dragging = null, dragOff = [0, 0];
-
-class Task {
-  constructor(o) {
-    this.id = nextId++;
-    this.name = o.name || "TASK";
-    this.x = o.x; this.y = o.y; this.w = o.w || 400; this.h = o.h || 200;
-    this.fg = o.fg ?? WHITE; this.bg = o.bg ?? BLACK;
-    this.border = o.border ?? LTGRAY;
-    this.titleBg = o.titleBg ?? LTBLUE; this.titleFg = o.titleFg ?? WHITE;
-    this.lines = [];
-    this.cx = 1; this.cy = 1;              // cursor, in cells, inside the frame
-    this.onKey = o.onKey || null;
-    this.onDraw = o.onDraw || null;
-    this.onClick = o.onClick || null;
-    this.closable = o.closable !== false;
-    this.kind = o.kind || "term";
-    this.cols = Math.floor((this.w - 4) / CW);
-    this.rows = Math.floor((this.h - 3) / CH);
-    this.scroll = 0;
-  }
-  // --- text model: an array of lines, each an array of {ch, fg, bg} ---
-  write(s, fg = this.fg, bg = -1) {
-    if (!this.lines.length) this.lines.push([]);
-    for (const ch of s) {
-      if (ch === "\n") { this.lines.push([]); continue; }
-      const line = this.lines[this.lines.length - 1];
-      if (line.length >= this.cols - 2) { this.lines.push([]); }
-      this.lines[this.lines.length - 1].push({ ch, fg, bg });
-    }
-    this.toBottom();
-  }
-  toBottom() { this.scroll = Math.max(0, this.lines.length - (this.rows - 2)); }
-  clear() { this.lines = [[]]; this.scroll = 0; this.cx = 1; this.cy = 1; }
-  draw() {
-    // body
-    fillRect(this.x + 1, this.y + 1, this.w - 2, this.h - 2, this.bg);
-    // title row
-    fillRect(this.x + 1, this.y + 1, this.w - 2, CH, this.titleBg);
-    const t = " " + this.name.toUpperCase() + " ";
-    drawText(this.x + 3, this.y + 1, t, this.titleFg, this.titleBg);
-    // close box
-    if (this.closable) {
-      const bx = this.x + this.w - 3 - CW;
-      fillRect(bx, this.y + 2, CW, CH - 2, this.titleBg);
-      drawText(bx, this.y + 1, "\xD7", LTRED, this.titleBg);
-    }
-    // border, with the double line TempleOS uses for the focused window
-    rect(this.x, this.y, this.w, this.h, focus === this ? WHITE : this.border);
-    rect(this.x + 1, this.y + 1, this.w - 2, this.h - 2, this.border);
-    if (this.onDraw) { this.onDraw(this); return; }
-    // text
-    const top = this.y + 1 + CH + 1;
-    const left = this.x + 2;
-    for (let r = 0; r < this.rows - 1; r++) {
-      const line = this.lines[this.scroll + r];
-      if (!line) continue;
-      for (let c = 0; c < Math.min(line.length, this.cols); c++) {
-        const cell = line[c];
-        drawChar(left + c * CW, top + r * CH, cell.ch.charCodeAt(0), cell.fg,
-                 cell.bg >= 0 ? cell.bg : this.bg);
-      }
-    }
-    // cursor
-    if (focus === this && (this.kind === "term" || this.kind === "editor")) {
-      const blinkOn = (Math.floor(performance.now() / 480) & 1) === 0;
-      const line = this.lines[this.lines.length - 1] || [];
-      const cyCell = this.cy - 1;
-      const cxCell = Math.min(line.length, this.cols - 2) + 1;
-      if (cyCell < this.rows - 1) {
-        const px = left + cxCell * CW, py = top + cyCell * CH;
-        if (blinkOn) fillRect(px, py + 7, CW - 1, 1, GREEN);
-      }
-    }
-  }
-  hit(mx, my) {
-    return mx >= this.x && my >= this.y && mx < this.x + this.w && my < this.y + this.h;
-  }
-  inTitle(mx, my) {
-    return mx >= this.x && my < this.y + 1 + CH + 1 && my >= this.y && mx < this.x + this.w;
-  }
-  inClose(mx, my) {
-    const bx = this.x + this.w - 3 - CW;
-    return mx >= bx && mx < bx + CW && my >= this.y + 1 && my < this.y + 1 + CH;
-  }
-}
-
-// A window may not be born partly off the screen.  This was a real bug: the
-// pfox editor started at y=322 with h=190 on a 480-line screen, so its bottom
-// 32 rows were simply not there.
-function clampToScreen(t) {
-  const taskbar = CH + 4;
-  t.w = Math.min(t.w, SCRW - 8);
-  t.h = Math.min(t.h, SCRH - taskbar - 16);
-  t.x = Math.max(2, Math.min(t.x, SCRW - t.w - 2));
-  t.y = Math.max(CH + 7, Math.min(t.y, SCRH - taskbar - t.h - 2));
-  return t;
-}
-
-function spawn(o) {
-  const t = clampToScreen(new Task(o));
-  tasks.push(t);
-  focus = t;
-  return t;
-}
-
-function kill(t) {
-  tasks = tasks.filter(x => x !== t);
-  if (focus === t) focus = tasks.length ? tasks[tasks.length - 1] : null;
-  repaintAll();
-}
-
-function raise(t) {
-  tasks = tasks.filter(x => x !== t);
-  tasks.push(t);
-  focus = t;
-}
-
-// ---------------------------------------------------------------- shell ----
-// The HolyC prompt types: "U0 Main(){...}" is not compiled here, but the
-// expressions you would actually try at a prompt are evaluated for real.
-let shell = null;
-const shellHistory = [];
-let histIdx = -1;
-
-function bootShell() {
-  // Below the menu bar, so the dark desktop is not entirely hidden by the
-  // one window that boots with the machine.
-  shell = spawn({
-    name: "TempleOS", x: 4, y: 14, w: 632, h: 286, fg: WHITE, bg: BLACK,
-    border: LTGRAY, titleBg: LTBLUE, titleFg: WHITE, kind: "term",
-  });
-  shell.onKey = shellKey;
-  banner(shell);
-  return shell;
-}
-
-function banner(t) {
-  const now = new Date();
-  const pad = n => String(n).padStart(2, "0");
-  // The date is already in the menu bar; this line is the machine talking
-  // about itself, so it is a text colour, not a surface one.
-  t.write("foxxyOS 05.03, dark edition -- TempleOS 05.03 underneath.\n", CYAN, -1);
-  t.write("        TempleOS 05.03\n", WHITE, -1);
-  t.write("        Public Domain Operating System\n", WHITE, -1);
-  t.write("  Help & Index, Quick Start, Cmd line\n", WHITE, -1);
-  t.write("\n", WHITE, -1);
-  t.write("foxxyOS in a browser: not an emulator, the visible parts of the\n", CYAN, -1);
-  t.write("machine, re-created.  F12 toggles the dark palette.  Try:\n", CYAN, -1);
-  t.write("  Dir;  Type \"Once\";  Doc(\"Once\");  2+2;  FoxxyAbout;\n", YELLOW, -1);
-  t.write("\n", WHITE, -1);
-}
-
-// The prompt is the cursor, as on TempleOS's command line -- not a command.
-const PROMPT = ">";
-
-// A directory listing has to show a date; use today's, formatted the way
-// TempleOS prints one (MM/DD/YYYY), rather than a constant that would rot.
-function todayStamp() {
-  const d = new Date();
-  const pad = n => String(n).padStart(2, "0");
-  return pad(d.getMonth() + 1) + "/" + pad(d.getDate()) + "/" + d.getFullYear();
-}
-
-// A tiny evaluator for the things worth trying at a HolyC prompt.  Anything it
-// cannot do says so; it does not pretend to be a compiler.
-function evaluate(src) {
-  const s = src.trim().replace(/;$/, "");
-  const low = s.toLowerCase();
-  if (!s) return "";
-  if (s === "2+2" || /^[-+*/() 0-9.x]+$/.test(s)) {
-    try { return String(Function("return (" + s + ")")()); } catch (e) { return "?"; }
-  }
-  if (low === "dir" || low === "ls") {
-    const d = todayStamp();
-    // Name, size and date in TempleOS's own order, columns computed so they
-    // line up however long the names are.
-    const rows = [
-      ["FOXXYMAIN.HC", 1766], ["FOXXYTHEME.HC", 3012], ["FOXXYDESK.HC", 6440],
-      ["FOXXYEDITORS.HC", 14988], ["FOXXYPFOX.HC", 19481],
-      ["FOXXYTUTORIALS.HC", 19168], ["STARTOS.HC", 1223],
-    ];
-    const wName = Math.max(...rows.map(r => r[0].length)) + 2;
-    let out = "Directory of ::/\n";
-    for (const [name, size] of rows)
-      out += "  " + name.padEnd(wName) + String(size).padStart(7) + "  " + d + "\n";
-    out += "  Doc/  Home/  Kernel/  Compiler/  Demo/  Misc/\n" +
-           "  " + rows.length + " files, 6 dirs";
-    return out;
-  }
-  if (low.startsWith("type ")) {
-    const what = s.slice(5).trim().replace(/^"|"$/g, "").toLowerCase();
-    const f = FILES[what];
-    if (f) return "===== " + what.toUpperCase() + "\n" + f;
-    return "\"" + what + "\" not found.  Try: Once, Credits, Palette.";
-  }
-  if (low.startsWith("doc(") || low.startsWith("doc (")) {
-    const m = s.match(/"([^"]*)"/);
-    const what = m ? m[1].toLowerCase() : "";
-    const d = DOCS[what];
-    return d ? d : "No doc \"" + what + "\".  Try Doc(\"Once\"), Doc(\"Palette\").";
-  }
-  if (low === "foxxyabout") return aboutText();
-  if (low === "foxxyboot") { FoxxyBoot(); return "foxxyOS: the dark desktop."; }
-  if (low === "templedesk") { TempleDesk(); return "the stock TempleOS desktop."; }
-  if (low === "foxxytoggle" || low === "f12") { FoxxyToggle(); return "switched."; }
-  if (low === "help" || low === "?") return helpText();
-  if (low === "cls" || low === "clear") { clearAll(); return ""; }
-  return "\"" + s + "\": no such command here.  This prompt evaluates\n" +
-         "expressions and a few commands -- Dir, Type, Doc, FoxxyAbout,\n" +
-         "PfoxEd, HolyCEd -- and it is not a compiler: nothing you type is\n" +
-         "built, so an unknown name is an unknown name.  F1 explains the rest.";
-}
-
-function shellKey(e, t) {
-  if (e.key === "Enter") {
-    const src = t.typed || "";
-    t.typed = "";
-    t.write("\n");
-    t.write(PROMPT + " " + src + "\n", YELLOW, -1);
-    if (src.trim()) { shellHistory.push(src); histIdx = shellHistory.length; }
-    const out = evaluate(src);
-    if (out) t.write(out + "\n", WHITE, -1);
-    t.write("\n");
-    return;
-  }
-  if (e.key === "Backspace") {
-    if (t.typed && t.typed.length) {
-      t.typed = t.typed.slice(0, -1);
-      redraw();
-    }
-    return;
-  }
-  if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-    if (!shellHistory.length) return;
-    histIdx += e.key === "ArrowUp" ? -1 : 1;
-    histIdx = Math.max(0, Math.min(shellHistory.length, histIdx));
-    t.typed = shellHistory[histIdx] || "";
-    redraw();
-    return;
-  }
-  if (e.key.length === 1) { t.typed = (t.typed || "") + e.key; redraw(); }
-}
-
-// ---------------------------------------------------------------- editors --
-// Two editors, the same chrome, the same colouring -- the shape of
-// foxxy/hc/FoxxyEditors.HC.  PFoxEd's status bar is the compiler: it reports
-// what the line under the cursor is, live.
-function openEditor(which) {
-  const isPfox = which === "pfox";
-  const name = isPfox ? "PFoxEd" : "HolyCEd";
-  // F2 twice should bring the editor you already have forward, not stack a
-  // second copy in exactly the same place, where it looks like nothing
-  // happened at all.
-  const open = tasks.find(t => t.kind === "editor" && t.name === name);
-  if (open) { raise(open); redraw(); return open; }
-  const src = isPfox ? SAMPLE_PFOX : SAMPLE_HOLYC;
-  const t = spawn({
-    name,
-    x: isPfox ? 40 : 70, y: isPfox ? 306 : 100,
-    w: 560, h: 152,
-    fg: WHITE, bg: BLACK, border: LTPURPLE, titleBg: PURPLE, titleFg: WHITE,
-    kind: "editor",
-  });
-  t.editor = {
-    which, lines: src.split("\n"), row: 0, col: 0, status: "",
-    scrollTop: 0,
-  };
-  t.onKey = (e, self) => editorKey(e, self);
-  t.onDraw = self => drawEditor(self);
-  return t;
-}
-
-const SAMPLE_PFOX =
-  "window main\n" +
-  "  title: Hello\n" +
-  "  size: 300 120\n" +
-  "  button go \"say hello\"\n" +
-  "    action: popup hello\n" +
-  "  label note \"press the button\"\n" +
-  "end";
-
-const SAMPLE_HOLYC =
-  "// HolyC -- the language this machine is written in.\n" +
-  "U0 Hello()\n" +
-  "{\n" +
-  "  \"Hello, World!\\n\";\n" +
-  "}\n" +
-  "\n" +
-  "Hello;";
-
-const PFOX_WORDS = ["window", "button", "label", "input", "image", "video", "3d",
-  "title", "size", "action", "text", "color", "font", "align", "popup", "close",
-  "run", "custompopup", "end"];
-
-function classifyPfox(line) {
-  const t = line.trim();
-  if (!t) return "blank";
-  if (t.startsWith("#")) return "comment";
-  const w = t.split(/[\s:]/)[0].toLowerCase();
-  if (PFOX_WORDS.includes(w)) return "word";
-  if (/^[a-z]+:/.test(t)) return "property";
-  return "value";
-}
-
-const PFoxDesk = {};
-
-function drawEditor(t) {
-  const ed = t.editor;
-  const left = t.x + 2, top = t.y + 1 + CH + 1;
-  const rows = t.rows - 2;                      // one row is the status bar
-  const gutter = 4;
-  for (let r = 0; r < rows; r++) {
-    const i = ed.scrollTop + r;
-    if (i >= ed.lines.length) break;
-    const y = top + r * CH;
-    const num = String(i + 1).padStart(2, " ");
-    drawText(left, y, num, BROWN, t.bg);
-    let x = left + gutter * CW;
-    const line = ed.lines[i];
-    for (let c = 0; c < line.length; c++) {
-      const ch = line[c];
-      let fg = WHITE;
-      if (ed.which === "pfox") {
-        const cls = classifyPfox(line.slice(0, c + 1)) ;
-        fg = cls === "comment" ? BROWN : cls === "word" ? YELLOW :
-             cls === "property" ? CYAN : GREEN;
-      } else {
-        if (line.slice(0, c + 1).trim().startsWith("//")) fg = BROWN;
-        else if (/["']/.test(ch)) fg = YELLOW;
-        else if (/[A-Z]/.test(ch) && c === 0) fg = CYAN;
-      }
-      drawChar(x + c * CW, y, ch.charCodeAt(0), fg, t.bg);
-    }
-  }
-  // status bar: for pfox, the sentence the line under the cursor is
-  const sy = t.y + t.h - CH - 1;
-  fillRect(t.x + 1, sy, t.w - 2, CH, LTBLUE);
-  const line = ed.lines[ed.row] || "";
-  let status;
-  if (ed.which === "pfox") {
-    const cls = classifyPfox(line);
-    status = "line " + (ed.row + 1) + "  " +
-      (cls === "word" ? "a word the language has" :
-       cls === "property" ? "a property, so it belongs to the line above" :
-       cls === "comment" ? "a comment" :
-       cls === "blank" ? "blank -- the previous line ends here" :
-       "a value, running until the next word");
-  } else {
-    status = "line " + (ed.row + 1) + "  this buffer is not compiled by the task " +
-             "-- F1 explains why";
-  }
-  drawText(t.x + 3, sy, status.slice(0, Math.floor((t.w - 8) / CW)), WHITE, LTBLUE);
-  // cursor
-  const cx = left + gutter * CW + ed.col * CW;
-  const cy = top + (ed.row - ed.scrollTop) * CH;
-  const blinkOn = (Math.floor(performance.now() / 480) & 1) === 0;
-  if (blinkOn) fillRect(cx, cy + 7, CW, 1, GREEN);
-}
-
-function editorKey(e, t) {
-  const ed = t.editor;
-  if (e.key === "F1") { openTutorial(ed.which); return; }
-  if (e.key === "F2") { openEditor(ed.which === "pfox" ? "holyc" : "pfox"); return; }
-  if (e.key === "F5") { runPfox(t); return; }
-  if (e.key === "ArrowDown") { ed.row = Math.min(ed.lines.length - 1, ed.row + 1); ed.col = Math.min(ed.col, ed.lines[ed.row].length); }
-  else if (e.key === "ArrowUp") { ed.row = Math.max(0, ed.row - 1); ed.col = Math.min(ed.col, ed.lines[ed.row].length); }
-  else if (e.key === "ArrowRight") { if (ed.col < ed.lines[ed.row].length) ed.col++; }
-  else if (e.key === "ArrowLeft") { ed.col = Math.max(0, ed.col - 1); }
-  else if (e.key === "Enter") {
-    const a = ed.lines[ed.row].slice(0, ed.col);
-    const b = ed.lines[ed.row].slice(ed.col);
-    ed.lines[ed.row] = a;
-    ed.lines.splice(ed.row + 1, 0, b);
-    ed.row++; ed.col = 0;
-  } else if (e.key === "Backspace") {
-    if (ed.col > 0) {
-      const l = ed.lines[ed.row];
-      ed.lines[ed.row] = l.slice(0, ed.col - 1) + l.slice(ed.col);
-      ed.col--;
-    } else if (ed.row > 0) {
-      const prev = ed.lines[ed.row - 1];
-      ed.col = prev.length;
-      ed.lines[ed.row - 1] = prev + ed.lines[ed.row];
-      ed.lines.splice(ed.row, 1);
-      ed.row--;
-    }
-  } else if (e.key.length === 1) {
-    const l = ed.lines[ed.row];
-    ed.lines[ed.row] = l.slice(0, ed.col) + e.key + l.slice(ed.col);
-    ed.col++;
-  } else return;
-  const rows = t.rows - 2;
-  if (ed.row < ed.scrollTop) ed.scrollTop = ed.row;
-  if (ed.row >= ed.scrollTop + rows) ed.scrollTop = ed.row - rows + 1;
-  redraw();
-}
-
-// F5: parse the pfox buffer and turn its windows into real tasks.  This is the
-// same idea as FoxxyPfox.HC -- one grammar, and what it declares appears.
-function runPfox(t) {
-  const ed = t.editor || t;
-  const src = (t.editor ? ed.lines : SAMPLE_PFOX.split("\n")).join("\n");
-  let win = null, made = 0, err = null;
-  const toks = src.split(/\s+/);
-  for (let i = 0; i < toks.length; i++) {
-    const k = toks[i];
-    if (k === "window") {
-      const name = toks[++i] || "win";
-      win = { name, title: name, size: [300, 120], widgets: [] };
-    } else if (k === "title:" && win) { win.title = toks[++i] || win.title; }
-    else if (k === "size:" && win) { win.size = [parseInt(toks[++i]) || 300, parseInt(toks[++i]) || 120]; }
-    else if ((k === "button" || k === "label") && win) {
-      const id = toks[++i] || "w";
-      const text = (toks[++i] || "").replace(/^"|"$/g, "");
-      win.widgets.push({ kind: k, id, text });
-      win.tmp = win;
-    } else if (k === "end" && win) {
-      // spawn the window the source described
-      const w = spawn({
-        name: win.title, x: 180 + made * 26, y: 120 + made * 26,
-        w: Math.max(160, win.size[0]), h: Math.max(90, win.size[1] + 40),
-        fg: WHITE, bg: BLACK, border: GREEN, titleBg: BLUE, titleFg: WHITE,
-        kind: "window",
+  // --- touch/mouse pad wiring: everything goes through the same router ------
+  (function () {
+    const typing = document.getElementById('typing');
+    const send = document.getElementById('send');
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const short = window.innerHeight < 760;
+    if (coarse) document.body.classList.add('touch');
+    if (short) document.body.classList.add('short');
+    const commit = () => {
+      const text = typing.value;
+      typing.value = '';
+      if (window.FOXY) FOXY.submit(text);
+      typing.focus();
+    };
+    send.addEventListener('click', e => { e.preventDefault(); commit(); });
+    typing.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); }
+      else if (e.key === 'Escape') typing.blur();
+    });
+    document.getElementById('newtab').addEventListener('click', e => {
+      e.preventDefault();
+      if (window.FOXY) FOXY.tab();
+    });
+    document.querySelectorAll('.pad [data-key]').forEach(b => {
+      b.addEventListener('click', e => {
+        e.preventDefault();
+        if (window.FOXY) FOXY.pressKey(b.dataset.key);
       });
-      w.widgets = win.widgets;
-      w.onDraw = self => drawWidget(self);
-      w.onClick = (mx, my, self) => widgetClick(mx, my, self);
-      made++;
-      win = null;
-    } else if (k === "action:" && win) {
-      toks[++i];   // the action name; buttons carry it, the click fires it
-    }
-  }
-  if (!made) {
-    t.write("pfox: nothing to run -- no finished window in the buffer\n", LTRED, -1);
-  }
-  repaintAll();
-}
-
-function drawWidget(t) {
-  let y = t.y + 1 + CH + 3;
-  for (const w of t.widgets) {
-    if (w.kind === "label") {
-      drawText(t.x + 8, y, w.text, WHITE, t.bg);
-      y += CH + 2;
-    } else {
-      fillRect(t.x + 8, y - 1, Math.min(t.w - 16, (w.text.length + 4) * CW), CH + 2, BLUE);
-      drawText(t.x + 12, y, w.text, WHITE, BLUE);
-      w._rect = [t.x + 8, y - 1, Math.min(t.w - 16, (w.text.length + 4) * CW), CH + 2];
-      y += CH + 6;
-    }
-  }
-}
-
-function widgetClick(mx, my, t) {
-  for (const w of t.widgets) {
-    if (!w._rect) continue;
-    const [x0, y0, ww, hh] = w._rect;
-    if (mx >= x0 && mx < x0 + ww && my >= y0 && my < y0 + hh) {
-      if (w.kind === "button") {
-        popup("foxxyOS", "the button said: " + w.text);
-      }
-      return;
-    }
-  }
-}
-
-// ---------------------------------------------------------------- tutorial --
-function openTutorial(which) {
-  const want = (which === "pfox" ? "pfox" : "HolyC") + " Tutorial";
-  const open = tasks.find(t => t.kind === "doc" && t.name === want);
-  if (open) { raise(open); redraw(); return open; }
-  const t = spawn({
-    name: which === "pfox" ? "pfox Tutorial" : "HolyC Tutorial",
-    x: 60, y: 60, w: 520, h: 360, fg: BROWN, bg: BLACK,
-    border: LTCYAN, titleBg: LTBLUE, kind: "doc",
-  });
-  const text = which === "pfox" ? TUTORIAL_PFOX : TUTORIAL_HOLYC;
-  for (const line of text.split("\n")) {
-    if (line.startsWith("# ")) t.write(line.slice(2) + "\n", YELLOW, -1);
-    else if (line.startsWith("## ")) t.write("  " + line.slice(3) + "\n", CYAN, -1);
-    else t.write(line + "\n", CYAN, -1);
-  }
-  t.scroll = 0;
-  t.onKey = (e, self) => {
-    if (e.key === "ArrowDown") self.scroll += 1;
-    if (e.key === "ArrowUp") self.scroll = Math.max(0, self.scroll - 1);
-    if (e.key === "PageDown") self.scroll += self.rows - 2;
-    if (e.key === "PageUp") self.scroll = Math.max(0, self.scroll - (self.rows - 2));
-    self.scroll = Math.min(self.scroll, Math.max(0, self.lines.length - 2));
-    redraw();
-  };
-  return t;
-}
-
-const TUTORIAL_PFOX = [
-  "# 1. start here",
-  "About 20 minutes. At the end you will have a window with a button that says something back.",
-  "## a program is a list of lines",
-  "Every line does exactly one thing. There are no brackets and no semicolons. If you can describe what you want out loud, you can write it:",
-  "",
-  "  createwindow name:hello",
-  "",
-  "That is a whole program. Press RUN and you get a window.",
-  "## words before the colon",
-  "Every line starts with a word that says WHAT, then a colon, then the DETAIL:",
-  "",
-  "  createwindow name:hello",
-  "  ^ the what    ^ the detail",
-  "",
-  "You can use = instead of : if it feels more natural. foxxy does not mind.",
-  "## showing is indentation",
-  "A line that is indented belongs to the line above it. That is how you say \"this button is inside this window\":",
-  "",
-  "  createwindow name:hello",
-  "    inside:hello button=ok",
-  "",
-  "Two spaces is enough. A tab counts as two spaces.",
-  "## your first program",
-  "  createwindow name:hello w:400 h:300",
-  "    inside:hello label=greeting text:Welcome to foxxyOS",
-  "    inside:hello button=press",
-  "      ifclick:popup",
-  "",
-  "Read it out loud: create a window called hello, 400 by 300. Inside it, put a label called greeting that says Welcome to foxxyOS. Inside it, put a button called press, and if somebody clicks it, show a popup.",
-  "",
-  "If you can read that out loud, you can already write pfox.",
-  "",
-  "# 2. windows",
-  "Ten minutes. Windows are the boxes on the desktop.",
-  "## making one",
-  "  createwindow name:app",
-  "",
-  "The name is how you talk about the window later. It is one word, no spaces. Two windows cannot have the same name -- foxxy will tell you on the line where it happened.",
-  "## size and place",
-  "  createwindow name:app w:500 h:400",
-  "  createwindow name:app w:500 h:400 x:100 y:60",
-  "",
-  "w: and h: are in pixels. Leave out x: and y: and the desktop places the window for you, which is usually what you want.",
-  "## the title",
-  "  createwindow name:app title:My Program",
-  "",
-  "name: is for code, title: is for humans. If you only give a name, the title is the same word, capitalised by the window manager.",
-  "## two windows",
-  "  createwindow name:one w:300 h:200",
-  "  createwindow name:two w:300 h:200",
-  "",
-  "Each one is its own box. They do not talk to each other unless you make them, which is the point of keeping things simple.",
-  "",
-  "# 3. putting things in them",
-  "Fifteen minutes. Widgets are what live inside a window.",
-  "## the inside line",
-  "  createwindow name:app",
-  "  inside:app button=ok",
-  "",
-  "inside: names its window on the same line. That means a widget can never land in the wrong window by accident -- the most common beginner bug in every other layout language simply cannot happen here.",
-  "## the six widgets",
-  "  inside:app button=ok        a button you can click",
-  "  inside:app label=hi        words that cannot be clicked",
-  "  inside:app textbox=name    a box you can type in",
-  "  inside:app image=p src:cat.png     a picture",
-  "  inside:app video=v src:film.avi    a film",
-  "  inside:app 3d=cube         a spinning shape",
-  "",
-  "Six. That is the whole list. You can build anything out of six.",
-  "## changing the words",
-  "  inside:app label=greeting",
-  "    text:Good morning",
-  "",
-  "For a label or a button, text: is what it says. The name is only for you; the text is what the person sees.",
-  "## where it sits",
-  "  inside:app button=ok",
-  "    at:20,40",
-  "    size:120,30",
-  "",
-  "at: is x,y in pixels from the top-left corner of the window. size: is width,height. Leave them out and widgets stack themselves neatly, which is fine for a first program.",
-  "",
-  "# 4. making it do something",
-  "Ten minutes. This is the tab that makes your programs real.",
-  "## ifclick",
-  "  inside:app button=ok",
-  "    ifclick:popup",
-  "",
-  "ifclick goes UNDER a button, because it is a thing that button does. It is the only trigger in pfox, and it covers everything.",
-  "## the four things it can do",
-  "  ifclick:popup          show a simple popup",
-  "  ifclick:custompopup    show the popup you wrote yourself",
-  "  ifclick:close          close the window",
-  "  ifclick:run other     open another program",
-  "",
-  "run takes a program name, so  ifclick:run menu  opens menu.pfox.",
-  "## a program that closes itself",
-  "  createwindow name:app w:300 h:200",
-  "    inside:app label=hi text:click the button",
-  "    inside:app button=bye",
-  "      ifclick:close",
-  "",
-  "Four lines and it is a usable program.",
-  "",
-  "# 5. your own popups",
-  "Fifteen minutes. This is the part that impresses people.",
-  "## the shape of it",
-  "  ifclick:custompopup",
-  "    custompopupcontent:name = \"Saved\"",
-  "    custompopupcontent:insidetext = \"Your file was saved.\"",
-  "",
-  "custompopupcontent lines go under the ifclick that raises them, indented one more step. name is the heading, insidetext is the message.",
-  "## the full example",
-  "  createwindow name:test",
-  "    inside:test button=test",
-  "      ifclick:custompopup",
-  "        custompopupcontent:name = \"test popup\"",
-  "        custompopupcontent:insidetext = \"this is text from the custom popups inside.\"",
-  "",
-  "Run it, click test, and your own popup appears.",
-  "## quotes",
-  "Put the words in quotes when they contain spaces. Letters, numbers and full stops are all fine inside quotes. To put a quote inside a quote, write \\\" like this:",
-  "",
-  "  custompopupcontent:insidetext = \"he said \\\"hello\\\"\"",
-  "",
-  "## two popups, one window",
-  "Each button gets its own ifclick:custompopup block. They do not interfere. Give them different names so you can tell them apart in the error messages.",
-  "",
-  "# 6. pictures, film and 3d",
-  "Twenty minutes. The parts that make people say oh.",
-  "## a picture",
-  "  createwindow name:show w:640 h:480",
-  "    inside:show image=photo src:cat.png",
-  "      at:0,0",
-  "      size:640,480",
-  "",
-  "src: is the file. Put it in the same folder as your .pfox and it will just work.",
-  "## a film",
-  "  inside:show video=clip src:film.avi",
-  "    at:0,0",
-  "    size:640,360",
-  "",
-  "Be clear about what this is today: the video widget draws a titled frame with the file name in it, and tells you the file it would play. A decoder is a separate piece of work and is not claimed here. Everything around it -- the window, the layout, the buttons, the dialog -- is real.",
-  "## a spinning shape",
-  "  inside:show 3d=spinner",
-  "    at:20,380",
-  "    size:200,90",
-  "",
-  "Same honesty as the film: today this is a frame labelled 3d with the shape you asked for. TempleOS does have a real 3d engine -- it draws all of AfterEgypt -- and connecting a widget to it is the next piece, not something this version pretends to do.",
-  "",
-  "The reason it is a separate piece: TempleOS draws 3d itself, so there is no driver to install, but a 3d view also needs its own task and its own redraw loop per frame.",
-  "## a player, start to finish",
-  "  createwindow name:player w:640 h:520 title:My Player",
-  "    inside:player image=screen src:frame.png",
-  "      at:0,0 size:640,400",
-  "    inside:player button=next",
-  "      at:20,420 size:120,32",
-  "      text:Next",
-  "      ifclick:custompopup",
-  "        custompopupcontent:name = \"Next\"",
-  "        custompopupcontent:insidetext = \"there is no next one.\"",
-  "",
-  "That is a media player in nine lines, including its own dialog.",
-  "",
-  "# 7. reference",
-  "Everything on one page. Print this one.",
-  "## windows",
-  "createwindow name:<word>             make a window",
-  "             w:<pixels> h:<pixels>  size",
-  "             x:<pixels> y:<pixels>  position",
-  "             title:<words>          the caption",
-  "## widgets",
-  "inside:<window> button=<name>      clickable",
-  "inside:<window> label=<name>       words",
-  "inside:<window> textbox=<name>     typeable",
-  "inside:<window> image=<name> src:<file>",
-  "inside:<window> video=<name> src:<file>",
-  "inside:<window> 3d=<name>    [src:<file>]",
-  "## properties, under a widget",
-  "text:<words>        what it says",
-  "at:<x>,<y>          where, in pixels",
-  "size:<w>,<h>        how big",
-  "src:<file>          picture, film or model",
-  "## triggers, under a button",
-  "ifclick:popup             simple popup",
-  "ifclick:custompopup       your popup",
-  "  custompopupcontent:name = \"<words>\"",
-  "  custompopupcontent:insidetext = \"<words>\"",
-  "ifclick:close             close the window",
-  "ifclick:run <program>     open another one",
-  "## rules worth remembering",
-  "  :  and  =  mean the same thing.",
-  "  indentation decides what belongs to what: two spaces.",
-  "  a window and a widget are named in one word, no spaces.",
-  "  two things with the same name: the second becomes name2.",
-  "  a line starting with # is a note and is ignored.",
-  "  errors are sentences and they name the line.",
-  ""
-].join("\n");
-const TUTORIAL_HOLYC = [
-  "# 1. what HolyC is",
-  "About 15 minutes. HolyC is the language TempleOS itself is written in.",
-  "## the same machine, the same idea",
-  "TempleOS has no separate shell, no script files and no compiler you run. Every line you type is compiled and run immediately.",
-  "",
-  "That is also how the pfox editor works, which is why the two editors on this desktop look identical: one language is compiled, the other is interpreted, and you type in both the same way.",
-  "## a first program",
-  "  U0 Hello()",
-  "  {",
-  "    \"Hello from HolyC\\",
-  "\";",
-  "  }",
-  "  Hello;",
-  "",
-  "U0 is a function that returns nothing. The bare string is a Print. The last line calls it, because in HolyC a name on its own line runs.",
-  "## everything is a task",
-  "TempleOS has no processes: the window you are typing in IS the program. Spawn makes another one:",
-  "",
-  "  Spawn(MyFunc);",
-  "",
-  "## the rule that matters",
-  "HolyC runs in ring 0 with no memory protection. A bad pointer does not crash your program, it stops the machine.",
-  "",
-  "The pfox editor exists for that reason: pfox programs are interpreted, so a beginner's mistake shows a red line in the status bar instead of a dead computer.",
-  "",
-  "# 2. types and values",
-  "Ten minutes. There are only a handful.",
-  "## the ones you will use",
-  "  I64   a 64-bit signed integer      the default number",
-  "  U8    a byte, and a string is U8 *",
-  "  F64   a double",
-  "  Bool  0 or 1, called FALSE and TRUE",
-  "  U0    the type of \"returns nothing\"",
-  "## declaring",
-  "  I64 n = 42;",
-  "  U8 *s = \"text\";",
-  "  Bool ok = TRUE;",
-  "",
-  "Types come first, exactly as in C. Unlike C, a variable does not have to be declared before it is used in a function body.",
-  "## printing",
-  "  \"n is %d\\",
-  "\", n;",
-  "  Print(\"the same thing\\",
-  "\");",
-  "",
-  "A string on its own line is a Print. Format specifiers are C's: %d decimal, %x hex, %s string, %c character.",
-  "",
-  "# 3. the desktop is code",
-  "Fifteen minutes. This is the part with no equivalent anywhere else.",
-  "## tasks",
-  "Every window is a CTask. The one you are reading this in is Fs:",
-  "",
-  "  Fs->task_title;",
-  "  Fs->win_left;",
-  "",
-  "Change those and call Refresh() and the window has moved.",
-  "## drawing",
-  "A window has a device context, CDC. Draw into it:",
-  "",
-  "  CDC *dc = Fs->draw_it;",
-  "  dc->color = RED;",
-  "  GrRect(dc, 10, 10, 100, 40);",
-  "  GrPrint(dc, 20, 20, \"$$FG,YELLOW$$hi$$FG$$\");",
-  "  Refresh;",
-  "",
-  "That is a red box with words in it, on the real screen.",
-  "## the window manager",
-  "  WinMax;          maximise this window",
-  "  WinHorz(0, 500); split the screen, this window on the left",
-  "  WinVert(0, 300);  split it the other way",
-  "  WinBorder(OFF);  hide the frame",
-  "",
-  "foxxyOS's dark theme is built on exactly these calls.",
-  "",
-  "# 4. dialogs and input",
-  "Ten minutes. Asking the user something.",
-  "## the built-in dialogs",
-  "  if (PopUpNoYes(\"Delete it?\"))",
-  "    ...",
-  "",
-  "  PopUpOk(\"Done.\");",
-  "  I64 n = PopUpGetI64(\"How many?\", 1);",
-  "  U8 *s = PopUpGetStr(\"Your name?\");",
-  "",
-  "These are the same dialogs the system uses. They already look right, so use them.",
-  "## reading the keyboard",
-  "  if (GetKey(&ch))",
-  "    \"you pressed %c\\",
-  "\", ch;",
-  "",
-  "GetKey does not wait, so a window can keep drawing while it polls. In the pfox editor this is what the compile-on-type loop does too.",
-  "",
-  "# 5. files",
-  "Fifteen minutes. TempleOS uses FAT, so the disk is readable elsewhere.",
-  "## reading and writing",
-  "  U8 *body = FileRead(\"C:/Notes.TXT\");",
-  "  FileWrite(\"C:/Notes.TXT\", \"hello\");",
-  "",
-  "Paths use forward slashes and a drive letter. Files are case-sensitive in TempleOS even though FAT is not.",
-  "## why this matters for foxxyOS",
-  "Because the disk is plain FAT, a .pfox file written in the editor can be copied onto the disk image from the host with nothing but mtools. No shared folder, no guest additions, no drivers.",
-  "## listing",
-  "  Dir(\"C:/\");",
-  "",
-  "",
-  "# 6. drawing",
-  "Twenty minutes. TempleOS draws in 640x480 by 16 colours -- and that is a choice, not a limit.",
-  "## the primitives",
-  "  dc->color = RED;",
-  "  GrRect(dc, x, y, w, h);",
-  "  GrLine(dc, x1, y1, x2, y2);",
-  "  GrCircle(dc, x, y, r);",
-  "  GrPlot(dc, x, y);",
-  "  GrPrint(dc, x, y, \"words\");",
-  "",
-  "None of those take a colour: they draw in dc->color, which is why",
-  "foxxyOS sets it once and then draws. GrPrint is the exception --",
-  "its colour goes in the format string, as $$FG,YELLOW$$text$$FG$$.",
-  "",
-  "foxxyOS's theme adds three colours (amber, charcoal, cyan) on top of the sixteen, which is legal because the hardware palette is 6 bits per channel and the sixteen indices are just pointers into it.",
-  "## an image",
-  "  CDC *img = DC2Sprite(Fs->draw_it);",
-  "  Sprite(dc, x, y, img);",
-  "",
-  "DC2Sprite turns a drawing into a sprite you can blit anywhere.",
-  "## 3d",
-  "TempleOS has a model format and a renderer. Open the 3d model viewer from the menu, or read the source -- it is all HolyC, and that is the point of this machine.",
-  "",
-  "# 7. reference",
-  "Everything on one page. Print this one.",
-  "## functions",
-  "U0 Name(I64 a, U8 *b)    returns nothing",
-  "I64 Name()               returns a number",
-  "Name;                    call it",
-  "Spawn(Name);             run it in its own window",
-  "Exit;                    close this task",
-  "## types",
-  "U0 U8 U16 U32 U64        unsigned",
-  "I8 I16 I32 I64           signed",
-  "F64 Bool CDoc CTask CDC",
-  "## task and window",
-  "Fs                       this task",
-  "Fs->draw_it              its CDC",
-  "Fs->task_title           the caption",
-  "Refresh                  redraw",
-  "WinMax WinHorz WinVert WinBorder",
-  "## dialogs",
-  "PopUpOk(\"text\")          one button",
-  "PopUpNoYes(\"text\")       returns Bool",
-  "PopUpGetStr(\"text\")      returns U8 *",
-  "PopUpGetI64(\"t\", dft)",
-  "## rules worth remembering",
-  "  every task runs in ring 0: a bad pointer stops the machine.",
-  "  // comments to end of line, /* ... */ blocks.",
-  "  $...$ is DolDoc formatting and is part of the source.",
-  "  a name on its own line runs it.",
-  "  the pfox editor interprets, so it cannot crash the machine.",
-  ""
-].join("\n");
-
-const FILES = {
-  once: "// invoked at the start-up of the first user.\n" +
-        "// A CD cannot write its registry, so foxxyOS hooks StartOS.HC instead.\n" +
-        "OnceExe;\n",
-  credits: "foxxyOS in a browser.\n" +
-           "The OS it is shaped after: TempleOS, public domain, by Terry A. Davis.\n" +
-           "The font is TempleOS's own, from Kernel/FontStd.HC.\n" +
-           "The palette is foxxyOS's, from foxxy/hc/FoxxyTheme.HC.\n" +
-           "Nothing here is emulated: it is the visible surface, re-created.\n",
-  palette: paletteTable() +
-           "(the stock TempleOS palette is one F12 away, for comparison)\n",
-};
-
-// Type "Palette" must list what the machine is actually using.  Written from
-// DARK rather than typed out, because a typed table is how this doc came to
-// print colours the machine had stopped using.
-function paletteTable() {
-  const names = ["BLACK", "BLUE", "GREEN", "CYAN", "RED", "PURPLE", "BROWN",
-                 "LTGRAY", "DKGRAY", "LTBLUE", "LTGREEN", "LTCYAN", "LTRED",
-                 "LTPURPLE", "YELLOW", "WHITE"];
-  let out = "";
-  for (let i = 0; i < 16; i += 4) {
-    const row = names.slice(i, i + 4)
-      .map((n, j) => n.padEnd(9) + DARK[i + j]).join("  ");
-    out += row.trimEnd() + "\n";
-  }
-  return out;
-}
-
-const DOCS = {
-  once: "Once.DD\n  KMain -> StartOS.HC -> MakeHome -> HomeSys -> Once.HC\n" +
-        "  Once() appends source to ~/Registry.HC, run at the next boot.\n" +
-        "  A live CD has no ~, so foxxyOS puts its call in StartOS.HC.",
-  palette: "Palette.DD\n  Sixteen colours, and a drawing primitive never takes one:\n" +
-           "  dc->color decides.  Same rule as Adam/Gr/GrPrimatives.HC.",
-};
-
-function aboutText() {
-  return "foxxyOS -- the dark edition of TempleOS, in a browser.\n\n" +
-    "pfox  -- the language that cannot crash this machine\n" +
-    "HolyC -- the language this machine is written in\n\n" +
-    "F1 in either editor opens its tutorial.\n" +
-    "F2 in either editor switches language.\n" +
-    "F5 runs a pfox program: its windows become real tasks.\n" +
-    "F12 switches palette: foxxyOS dark, then the stock TempleOS colours.";
-}
-
-function helpText() {
-  return "Keys:\n" +
-    "  F1  tutorial for the editor you are in\n" +
-    "  F2  the other editor\n" +
-    "  F5  run the pfox program in the buffer\n" +
-    "  F12 dark palette / stock TempleOS palette\n" +
-    "  Enter, arrows, Backspace -- the editors and the prompt\n" +
-    "  drag a title bar to move a window; click its X to close it\n" +
-    "\nCommands at the prompt: Dir, Type \"Once\", Doc(\"Palette\"),\n" +
-    "FoxxyAbout, PfoxEd, HolyCEd, FoxxyBoot, TempleDesk, Cls";
-}
-
-// ---------------------------------------------------------------- desktop --
-// The taskbar and the two desktop buttons.  "TempleDesk" is the stock look;
-// "FoxxyDesk" is the dark one, and it is what boot lands on.
-let deskMode = "foxxy";
-let popupBox = null;
-
-function closePopup() {
-  if (!popupBox) return false;
-  popupBox = null; redraw(); return true;
-}
-
-function popup(title, body) {
-  popupBox = { title, body };
-  redraw();
-}
-
-// TempleOS puts the machine's state in a bar across the top: FPS, memory, CPU
-// and the date.  The dark desktop keeps it, in its own colours.
-function drawMenuBar() {
-  fillRect(0, 0, SCRW, CH + 5, LTBLUE);
-  fillRect(0, CH + 5, SCRW, 1, LTCYAN);
-  const now = new Date();
-  const pad = n => String(n).padStart(2, "0");
-  drawText(4, 2, "FOXXYOS", YELLOW, LTBLUE);
-  const stamp = "FPS:31  Mem:002E2000  CPU:16  " +
-    pad(now.getMonth() + 1) + "/" + pad(now.getDate()) + "/" + now.getFullYear() +
-    "  " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
-  drawText(SCRW - stamp.length * CW - 4, 2, stamp, CYAN, LTBLUE);
-}
-
-// The date and time sit on the wallpaper, at the bottom-left where the stock
-// TempleOS screen shows them and where the windows do not reach.
-function drawDesktopStamp(stamp) {
-  // just above the taskbar; the boot windows stop short of this strip
-  drawText(4, SCRH - CH - 14, stamp, CYAN, BLACK);
-}
-
-function drawDesktop() {
-  // the dark desktop: a wordmark, the day, and the F-key strip
-  const midX = Math.floor(COLS / 2) - 12;
-  drawText(midX * CW, 150, "f o x x y O S", YELLOW, BLACK);
-  drawText(midX * CW - 8, 178, "a desktop layer on TempleOS", CYAN, BLACK);
-  drawText(midX * CW - 8, 200, "F12 toggles the stock palette", BROWN, BLACK);
-  const now = new Date();
-  const stamp = now.toDateString() + "  " +
-    String(now.getHours()).padStart(2, "0") + ":" +
-    String(now.getMinutes()).padStart(2, "0");
-  drawDesktopStamp(stamp);
-  // taskbar
-  const ty = SCRH - CH - 4;
-  fillRect(0, ty, SCRW, CH + 4, LTBLUE);
-  fillRect(0, ty, SCRW, 1, LTCYAN);
-  drawText(6, ty + 2, "FOXXY", YELLOW, LTBLUE);
-  let x = 6 + 7 * CW;
-  for (const t of tasks) {
-    const label = " " + t.name.toUpperCase() + " ";
-    const w = label.length * CW;
-    fillRect(x, ty + 1, w, CH + 2, focus === t ? PURPLE : DKGRAY);
-    drawText(x, ty + 2, label, focus === t ? WHITE : CYAN, focus === t ? PURPLE : DKGRAY);
-    t._tab = [x, ty + 1, w, CH + 2];
-    x += w + 3;
-  }
-  // the clock, right-aligned and real: this machine is running now
-  const clock = " " + String(now.getHours()).padStart(2, "0") + ":" +
-                String(now.getMinutes()).padStart(2, "0") + " ";
-  drawText(SCRW - clock.length * CW - 4, ty + 2, clock, WHITE, LTBLUE);
-}
-
-function TempleDesk() { setPalette(STOCK); deskMode = "stock"; redraw(); }
-function FoxxyDesk() { setPalette(DARK); deskMode = "foxxy"; redraw(); }
-function FoxxyToggle() {
-  if (deskMode === "foxxy") TempleDesk(); else FoxxyDesk();
-}
-function FoxxyBoot() { FoxxyDesk(); }
-
-// ---------------------------------------------------------------- input ----
-function canvasPos(e) {
-  const r = canvas.getBoundingClientRect();
-  return [Math.floor((e.clientX - r.left) * SCRW / r.width),
-          Math.floor((e.clientY - r.top) * SCRH / r.height)];
-}
-
-function onDown(e) {
-  const [mx, my] = canvasPos(e);
-  canvas.focus();
-  if (popupBox) { popupBox = null; redraw(); return; }
-  // taskbar tabs
-  for (const t of tasks) {
-    if (t._tab) {
-      const [x0, y0, w, h] = t._tab;
-      if (mx >= x0 && mx < x0 + w && my >= y0 && my < y0 + h) { raise(t); redraw(); return; }
-    }
-  }
-  for (let i = tasks.length - 1; i >= 0; i--) {
-    const t = tasks[i];
-    if (!t.hit(mx, my)) continue;
-    raise(t);
-    if (t.inClose(mx, my) && t.closable) { kill(t); return; }
-    if (t.onClick && t.kind === "window") { t.onClick(mx, my, t); redraw(); return; }
-    if (t.inTitle(mx, my)) { dragging = t; dragOff = [mx - t.x, my - t.y]; }
-    redraw();
-    return;
-  }
-}
-
-function onMove(e) {
-  if (!dragging) return;
-  const [mx, my] = canvasPos(e);
-  dragging.x = mx - dragOff[0];
-  dragging.y = my - dragOff[1];
-  redraw();
-}
-
-function onUp() { dragging = null; }
-
-// Every key -- from a real keyboard or from the on-screen controls -- goes
-// through here, so the two cannot drift apart.  `key` is the same string a
-// keydown carries: a single character to type, or a name like "F5"/"Enter".
-function sendKey(key, opts) {
-  if (!key) return false;
-  if (popupBox) { popupBox = null; redraw(); return true; }
-  if (key === "F12") { FoxxyToggle(); return true; }
-  if (key === "F1") {
-    openTutorial(focus && focus.editor ? focus.editor.which : "pfox");
-    return true;
-  }
-  if (key === "F2") {
-    // In an editor, F2 switches to the other language.  Anywhere else it opens
-    // the editor -- on a phone it is the only way in.
-    if (focus && focus.editor) { focus.onKey({ key }, focus); redraw(); return true; }
-    // bring an existing editor forward rather than open a third one
-    const ed = tasks.filter(t => t.kind === "editor").pop();
-    if (ed) { raise(ed); redraw(); } else openEditor("pfox");
-    return true;
-  }
-  if (!focus) return false;
-  if (focus.onKey) { focus.onKey({ key, shift: !!(opts && opts.shift) }, focus); redraw(); return true; }
-  return false;
-}
-
-function onKey(e) {
-  if (!e || typeof e.key !== "string") return;
-  const handled = sendKey(e.key, { shift: e.shiftKey });
-  if (handled && e.preventDefault) e.preventDefault();
-}
-
-// ------------------------------------------------------------- on-screen --
-// A phone has no F1, no arrows and no Escape, and its keyboard does not send
-// them, so the page draws its own.  Typing goes in as literal characters; the
-// named keys go in as names.
-function typeText(str) {
-  if (str === undefined || str === null) return false;
-  let sent = false;
-  for (const ch of String(str)) if (sendKey(ch)) sent = true;
-  return sent;
-}
-
-function pressKey(key) {
-  return sendKey(key);
-}
-
-// The command field on a phone promises a command, so the command goes to the
-// shell -- not into whatever window happens to be focused.  A hardware keyboard
-// still types wherever you clicked, because that is what a keyboard does.
-function submitCommand(text) {
-  if (!shell) return false;
-  raise(shell);
-  redraw();
-  if (text) typeText(text);
-  return sendKey("Enter");
-}
-
-// ---------------------------------------------------------------- frames --
-function redraw() {
-  fillRect(0, 0, SCRW, SCRH, BLACK);
-  drawMenuBar();
-  drawDesktop();
-  for (const t of tasks) t.draw();
-  if (popupBox) {
-    const w = Math.min(SCRW - 40, 420), h = 100;
-    const x = Math.floor((SCRW - w) / 2), y = Math.floor((SCRH - h) / 2);
-    fillRect(x, y, w, h, LTBLUE);
-    rect(x, y, w, h, WHITE);
-    fillRect(x + 1, y + 1, w - 2, CH, PURPLE);
-    drawText(x + 4, y + 1, popupBox.title.toUpperCase(), WHITE, PURPLE);
-    let yy = y + CH + 6;
-    for (const line of String(popupBox.body).split("\n")) {
-      drawText(x + 8, yy, line.slice(0, Math.floor((w - 16) / CW)), CYAN, LTBLUE);
-      yy += CH + 2;
-    }
-    drawText(x + 8, y + h - CH - 4, "Enter to close", BROWN, LTBLUE);
-  }
-  ctx.putImageData(img, 0, 0);
-}
-
-let frameRequested = false;
-function requestFrame() {
-  if (frameRequested) return;
-  frameRequested = true;
-  requestAnimationFrame(() => { frameRequested = false; repaintAll(); });
-}
-
-function repaintAll() {
-  // cursor blink needs a repaint now and then; keep it honest and cheap
-  redraw();
-}
-
-function start(canvasEl) {
-  initCanvas(canvasEl);
-  const el = canvasEl;
-  el.addEventListener("mousedown", onDown);
-  el.addEventListener("mousemove", onMove);
-  el.addEventListener("mouseup", onUp);
-  el.addEventListener("mouseleave", onUp);
-  // not passive: while a window is being dragged the page must not scroll
-  el.addEventListener("touchstart", ev => {
-    const t = ev.touches[0];
-    if (t) { onDown(t); if (dragging && ev.cancelable) ev.preventDefault(); }
-  }, { passive: false });
-  el.addEventListener("touchmove", ev => {
-    const t = ev.touches[0];
-    if (!t) return;
-    if (dragging && ev.cancelable) ev.preventDefault();
-    onMove(t);
-  }, { passive: false });
-  el.addEventListener("touchend", onUp);
-  el.addEventListener("keydown", onKey);
-  el.tabIndex = 0;
-
-  FoxxyBoot();                 // dark is the default, on purpose
-  bootShell();
-  openEditor("pfox");
-
-  // the blink: repaint when the half-second flips, nothing else
-  let last = 0;
-  setInterval(() => {
-    const now = Math.floor(performance.now() / 480);
-    if (now !== last) { last = now; redraw(); }
-  }, 90);
-  redraw();
-}
-
-function run(src) {
-  if (!shell) return;
-  shell.write(PROMPT + " " + src + "\n", YELLOW, -1);
-  const out = evaluate(src);
-  if (out) shell.write(out + "\n", WHITE, -1);
-  shell.write("\n");
-  redraw();
-}
-
-// The page, and the headless test, both need to see the machine's state
-// rather than guess at it: which desktop is up, what the tasks are, which
-// palette is active.  Getters, so they cannot go stale.
-if (typeof window !== "undefined") {
-  window.FOXY = {
-    start, redraw, run, openEditor, openTutorial,
-    typeText, pressKey, submitCommand, closePopup, raiseShell: () => { if (shell) { raise(shell); redraw(); } },
-    get popup() { return popupBox; },
-    get tasks() { return tasks; },
-    get shell() { return shell; },
-    get focus() { return focus; },
-    get deskMode() { return deskMode; },
-    get PALETTE() { return PALETTE; },
-    get PACK() { return PACK; },
-    DARK, STOCK, pack, px: (x, y) => buf[y * SCRW + x],
-    TEXT_ON_DARK, MUTED_ON_DARK, DANGER_ON_DARK, SURFACE_ONLY,
-    get violations() { return TEXT_VIOLATIONS.slice(); },
-    resetViolations() { TEXT_VIOLATIONS = []; },
-    FoxxyToggle, FoxxyBoot, TempleDesk, FoxxyDesk,
-  };
-}
-
+    });
+    document.querySelectorAll('.pad [data-run]').forEach(b => {
+      b.addEventListener('click', async e => {
+        e.preventDefault();
+        const line = b.dataset.run;
+        if (!window.FOXY) return;
+        // cava needs the user's gesture to reach the display picker, so it is
+        // started from here rather than from inside the shell
+        if (line === 'cava live') {
+          const ok = await FOXY.cavaStart('live');
+          const t = FOXY.submit('cava ' + (ok ? 'live-ok' : 'live-failed'));
+          if (!ok) t.out('cava: ' + FOXY.cava.note, 12);
+          return;
+        }
+        if (line === 'cava demo') { await FOXY.cavaStart('demo'); return FOXY.submit('cava demo'); }
+        if (line === 'cava stop') { FOXY.cavaStop(); return FOXY.submit('cava stop'); }
+        FOXY.submit(line);
+      });
+    });
+    // tapping the screen puts the phone's keyboard away
+    document.getElementById('screen').addEventListener('touchstart', () => typing.blur(), {passive: true});
+  })();
 </script>
 <script>
-  const screenEl = document.getElementById('screen');
-  const typingEl = document.getElementById('typing');
-
-  // A short window or a coarse pointer means the visitor probably has no
-  // F-keys; show the controls, and make the screen taller by moving the page
-  // furniture out of the way so the controls never sit over the text.
-  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-  const short = window.innerHeight < 760;
-  if (coarse) document.body.classList.add('touch');
-  if (short) document.body.classList.add('short');
-
-  // Clicking anywhere on the screen focuses it; the key handler lives on the
-  // canvas, so without this the F-keys silently do nothing until the visitor
-  // discovers that the canvas is focusable.
-  screenEl.addEventListener('mousedown', () => screenEl.focus());
-  screenEl.addEventListener('touchstart', () => screenEl.focus(), {passive: true});
-  screenEl.setAttribute('tabindex', '0');
-
-  FOXY.start(screenEl);
-
-  // Keep the on-screen keys from stealing the canvas's focus: after a button
-  // press, focus goes back to the screen so a hardware keyboard still works.
-  const refocus = () => screenEl.focus();
-
-  document.querySelectorAll('.keys button').forEach(b => {
-    b.addEventListener('click', () => {
-      if (b.dataset.k) FOXY.pressKey(b.dataset.k);
-      else if (b.dataset.act === 'about') FOXY.run('FoxxyAbout;');
-      else FOXY.run('help;');
-      refocus();
-    });
+// The whole machine, gzip + base64, expanded here and then run.
+//
+// Why not just paste the minified code?  Because the payload has to be handed
+// to a deploy step as text: gzip+base64 is 23.6KB where the code itself is
+// 45.5KB, and base64 is checksummed by the gzip frame -- a single altered
+// character makes the inflate fail loudly instead of half-booting a desktop.
+//
+// DecompressionStream is in every browser that can run the rest of this page
+// (Chrome 80+, Firefox 113+, Safari 16.4+).  Where it is missing we say so in
+// the page rather than showing an empty canvas.
+(function () {
+  'use strict';
+  var B64 = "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";
+  var screen = document.getElementById('screen');
+  function fail(why) {
+    var p = document.createElement('p');
+    p.style.cssText = 'color:#FF6A5A;font:12px ui-monospace,monospace;max-width:640px;text-align:center;line-height:1.6';
+    p.textContent = 'foxxyOS could not start: ' + why;
+    if (screen && screen.parentNode) screen.parentNode.appendChild(p);
+  }
+  if (typeof DecompressionStream !== 'function') {
+    fail('this browser has no DecompressionStream (needs Chrome 80+, Firefox 113+ or Safari 16.4+)');
+    return;
+  }
+  // Start inside a promise so invalid base64 and synchronous stream errors
+  // reach the same visible failure path as an invalid gzip frame.
+  Promise.resolve().then(function () {
+    var bin = atob(B64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream).text();
+  }).then(function (code) {
+    // The bundle is a 'use strict' IIFE that installs window.FOXY and boots.
+    var s = document.createElement('script');
+    s.textContent = code;
+    document.body.appendChild(s);
+    if (!window.FOXY) fail('the bundle ran but installed no machine');
+  }).catch(function (e) {
+    // a truncated or altered payload lands exactly here
+    fail('the built-in bundle did not decompress (' + e.message + ')');
   });
-
-  // --- the on-screen controls -------------------------------------------
-  document.querySelectorAll('#pad [data-key]').forEach(b => {
-    b.addEventListener('click', ev => {
-      ev.preventDefault();
-      FOXY.pressKey(b.dataset.key);
-      refocus();
-    });
-  });
-
-  document.querySelectorAll('#pad [data-run]').forEach(b => {
-    b.addEventListener('click', ev => {
-      ev.preventDefault();
-      FOXY.run(b.dataset.run);
-      refocus();
-    });
-  });
-
-  // Typing: commit the whole field on Enter, but also feed each character as
-  // it is typed so the shell shows it arriving.  The field is cleared after
-  // each commit, so a phone's soft keyboard behaves like the real prompt.
-  const commit = () => {
-    const text = typingEl.value;
-    typingEl.value = '';
-    // the field says "type a command", so it goes to the shell, even if an
-    // editor is what you last touched
-    FOXY.submitCommand(text);
-    typingEl.focus();
-  };
-  document.getElementById('send').addEventListener('click', ev => {
-    ev.preventDefault();
-    commit();
-  });
-  typingEl.addEventListener('keydown', ev => {
-    // Enter must be committed once, by us, not twice (once by the field and
-    // once by our handler).
-    if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
-    else if (ev.key === 'Escape') { typingEl.blur(); refocus(); }
-  });
-
-  document.getElementById('close').addEventListener('click', ev => {
-    ev.preventDefault();
-    // a popup first, then whatever the machine says Backspace means
-    if (!FOXY.closePopup()) FOXY.pressKey('Backspace');
-    refocus();
-  });
-
-  // Tapping the screen outside the field puts the keyboard away.
-  screenEl.addEventListener('touchstart', () => typingEl.blur(), {passive: true});
+})();
 </script>
 </body>
 </html>

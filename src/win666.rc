@@ -1,0 +1,27 @@
+// resource script for Windows666.exe: version info + the asInvoker manifest.
+#include <windows.h>
+
+1 RT_MANIFEST "src/win666.manifest"
+
+1 VERSIONINFO
+FILEVERSION     3,0,0,0
+PRODUCTVERSION  3,0,0,0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "CompanyName",      "Windows 666"
+            VALUE "FileDescription",  "Windows 666 - the fake operating system, without the disk write or the crash."
+            VALUE "FileVersion",      "3.0.0.0"
+            VALUE "InternalName",     "Windows666"
+            VALUE "OriginalFilename", "Windows666.exe"
+            VALUE "ProductName",      "Windows 666"
+            VALUE "Comments",         "Made by AI for a video. Flashing lights and loud sounds. It does not touch the disk."
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1252
+    END
+END

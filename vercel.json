@@ -1,0 +1,26 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "site",
+  "redirects": [
+    { "source": "/", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/index.html", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/tos", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/tos/", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/tos/index.html", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/tos/foxxyos.html", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/foxxyos.html", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/site", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/site/", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/site/index.html", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/site/tos", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/site/tos/", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/site/tos/index.html", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/site/tos/foxxyos.html", "destination": "/arch/foxxyos3.min.html", "permanent": false },
+    { "source": "/site/arch/:path*", "destination": "/arch/:path*", "permanent": false }
+  ],
+  "headers": [
+    { "source": "/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-store" }] }
+  ]
+}

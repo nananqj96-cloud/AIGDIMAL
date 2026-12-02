@@ -1,6 +1,7 @@
 # KIC 8462852 DX + the pure build (non-destructive edition)
 #
 #   make            assemble the boot sector, build both exes
+#   make win666     Windows 666 on its own: no disk write, no bugcheck
 #   make boot       boot sector + bootable image only
 #   make clean
 #
@@ -23,7 +24,7 @@ LDLIBS   = -lgdi32 -luser32 -lwinmm -lmsimg32 -ladvapi32
 BUILD   = build
 BOOTIMG = $(BUILD)/kic8462852-boot.img
 
-.PHONY: all boot pure dx xp clean
+.PHONY: all boot pure dx xp win666 check-win666 clean
 all: boot $(BUILD)/KIC8462852DX.exe $(BUILD)/KIC8462852.exe $(BUILD)/xp/KIC8462852DX-xp.exe
 
 # ---- boot sector: assembled, then padded into a 64 MiB bootable GPT image
@@ -39,6 +40,19 @@ $(BUILD)/KIC8462852DX.exe: src/main_dx.cpp src/app.h src/mbr.h $(BUILD)/mbr_blob
 	$(RC) src/kic8462852dx.rc -O coff -o $(BUILD)/dx.res
 	$(CXX) $(CXXFLAGS) -Wl,--subsystem,windows src/main_dx.cpp $(BUILD)/dx.res \
 	       -o $@ $(LDLIBS)
+
+# ---- Windows 666 by itself: the show, the warnings, and no disk code at all
+win666: $(BUILD)/Windows666.exe
+$(BUILD)/Windows666.exe: src/win666_main.cpp src/win666/player.h src/win666.rc src/win666.manifest \
+                         src/win666/show.h src/win666/step.h src/win666/sfx.h \
+                         src/win666/runner.h src/win666/softrender.h src/win666/warn.h
+	$(RC) src/win666.rc -O coff -o $(BUILD)/win666.res
+	$(CXX) $(CXXFLAGS) -Wl,--subsystem,windows src/win666_main.cpp $(BUILD)/win666.res \
+	       -o $@ $(LDLIBS)
+
+# a Windows 666 exe must contain the show and must not contain the disk
+check-win666: $(BUILD)/Windows666.exe
+	python3 tools/check_win666_exe.py $(BUILD)/Windows666.exe
 
 # ---- the pure edition, byte-for-byte the build that has been shipping
 pure: $(BUILD)/KIC8462852.exe

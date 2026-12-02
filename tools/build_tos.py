@@ -20,8 +20,8 @@ import argparse, json, pathlib, re, subprocess, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / "site/tos/tos.src.js"      # the template
 OUT = ROOT / "site/tos/tos.js"          # the script, for reading and for tests
-PAGE = ROOT / "site/tos/index.html"     # the page shell
-SINGLE = ROOT / "site/tos/foxxyos.html" # page and script in one file, for hosting
+PAGE = ROOT / "site/tos/legacy.html"     # the page shell
+SINGLE = ROOT / "site/tos/legacy-single.html" # page and script in one file, for hosting
 FONT_JS = ROOT / "build/tos/font.js"
 TUT_PFOX = ROOT / "build/tos/tutorial_pfox.txt"
 TUT_HOLYC = ROOT / "build/tos/tutorial_holyc.txt"
@@ -163,7 +163,7 @@ def build_single(script):
     if tag not in page:
         sys.exit(f"the page no longer loads tos.js with {tag!r}")
     note = ("<!-- one file: the page and the machine.  built by tools/build_tos.py\n"
-            "     from site/tos/index.html + site/tos/tos.js -- do not edit. -->\n")
+            "     from site/tos/legacy.html + site/tos/tos.js -- do not edit. -->\n")
     return page.replace(tag, "<script>\n" + script + "\n</script>") \
                .replace("<!doctype html>\n", "<!doctype html>\n" + note, 1)
 
@@ -180,7 +180,7 @@ def main():
         if stale:
             names = ", ".join(str(p.relative_to(ROOT)) for p in stale)
             sys.exit(f"{names} stale -- run tools/build_tos.py")
-        print("tos.js and foxxyos.html are current")
+        print("tos.js and legacy-single.html are current")
     else:
         OUT.write_text(new)
         SINGLE.write_text(single)

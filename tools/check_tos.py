@@ -93,7 +93,7 @@ def main():
     # Anything else that paints a foxxyOS surface must use one of those sixteen
     # (or transparent); a near-miss grey is how two palettes start to drift.
     known = set(dark) | set("#000000".split())
-    for path in (PAGE, ROOT / "site/tos/index.html"):
+    for path in (PAGE, ROOT / "site/tos/legacy.html"):
         stray = sorted(set(x.upper() for x in
                            re.findall(r"#[0-9A-Fa-f]{6}", path.read_text())) - known)
         if stray:

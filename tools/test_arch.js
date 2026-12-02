@@ -66,7 +66,10 @@ function makeMachine(opts) {
     },
     AudioContext: opts.AudioContext,
     console: console,
-    Date: Date,
+    Date: class extends Date {
+      constructor(...args) { super(...(args.length ? args : [Date.UTC(2026, 10, 28, 12) + T])); }
+      static now() { return Date.UTC(2026, 10, 28, 12) + T; }
+    },
     Math: Math,
     JSON: JSON,
     Uint8Array: Uint8Array,
@@ -178,6 +181,53 @@ section("boot");
   ok(m.F.focus && m.F.focus.kind === "term", "and the focus is that shell");
   m.tick();
   ok(m.inked(0, 20, 300, 60) > 200, "the shell paints text, not an empty rectangle");
+}
+
+section("F12 and every theme command select the real palette");
+{
+  const m = makeMachine();
+  // Verify the output, not private names (terser is allowed to rename those).
+  const core = fs.readFileSync(path.join(ROOT, "site/arch/js/core.gen.js"), "utf8");
+  const colours = (name) => new Set(
+    core.match(new RegExp("const " + name + " = (\\[[\\s\\S]*?\\]);"))[1]
+      .match(/#[0-9A-Fa-f]{6}/g).map(x => x.slice(1).toUpperCase()));
+  const dark = colours("DARK"), stock = colours("STOCK");
+  const matchesPalette = (expected) => {
+    const pixels = m.imageData.data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const rgb = [pixels[i], pixels[i + 1], pixels[i + 2]]
+        .map(x => x.toString(16).padStart(2, "0")).join("").toUpperCase();
+      if (!expected.has(rgb)) return false;
+    }
+    return true;
+  };
+  m.tick();
+  const before = Buffer.from(m.imageData.data);
+  ok(m.F.pressKey("F12"), "F12 is handled");
+  m.tick();
+  ok(matchesPalette(stock), "F12 renders using the stock palette");
+  ok(!before.equals(Buffer.from(m.imageData.data)), "the palette change reaches the rendered pixels");
+  m.F.pressKey("F12");
+  m.tick();
+  ok(matchesPalette(dark), "a second F12 restores foxxy colours");
+  // A twin at the same timestamp avoids blaming the animated wallpaper for
+  // a picture changing between frames.
+  const twin = makeMachine();
+  twin.tick(); twin.tick(); twin.tick();
+  ok(Buffer.from(m.imageData.data).equals(Buffer.from(twin.imageData.data)),
+     "two F12 presses restore the exact same picture at the same time");
+  for (const [command, expected] of [
+    ["theme stock", stock], ["theme foxxy", dark],
+    ["theme toggle", stock], ["theme toggle", dark], ["theme", stock],
+  ]) {
+    m.F.submit(command);
+    m.tick();
+    ok(matchesPalette(expected), command + " renders the expected colours");
+  }
+  m.F.setDeskMode("foxxy");
+  m.tick();
+  ok(matchesPalette(dark), "the public mode setter restores foxxy colours too");
+  eq(m.F.violations.length, 0, "toggling preserves the text-colour invariant");
 }
 
 section("the page actually boots the way a browser boots it");
@@ -525,8 +575,8 @@ async function runAll() {
     const fullBundle = fs.readFileSync(path.join(ROOT, "site/arch/js/core.built.js"), "utf8");
     ok(html.indexOf(fullBundle) >= 0, "foxxyos3.html contains the full bundle");
     // the minified build is the one that gets deployed (a 117KB file does not
-    // survive being passed around as an argument); it must carry the same code
-    // with only whitespace and comments removed, and every check above is run
+    // survive being passed around as an argument); it must expand to the tested
+    // bundle exactly, and every check above is run
     // against it too via FOXY_BUNDLE.
     const minPath = path.join(ROOT, "site/arch/foxxyos3.min.html");
     if (fs.existsSync(minPath)) {
@@ -535,8 +585,12 @@ async function runAll() {
       ok(min.indexOf('id="screen"') >= 0, "the minified build has the canvas");
       ok(min.indexOf('class="pad"') >= 0, "and the touch controls");
       const minBundle = fs.readFileSync(path.join(ROOT, "site/arch/js/core.min.js"), "utf8");
-      ok(min.indexOf(minBundle.trim().replace(/^\(function\(\)\{.*?\n/, "")) > 0 ||
-         min.indexOf("function frame(") >= 0, "and the machine's own code");
+      const payload = min.match(/var B64 = "([A-Za-z0-9+/=]+)"/);
+      ok(!!payload, "the page carries a compressed bundle");
+      if (payload) {
+        const decoded = require("zlib").gunzipSync(Buffer.from(payload[1], "base64")).toString("utf8");
+        eq(decoded, minBundle, "the compressed payload is exactly the tested minified bundle");
+      }
       ok(min.length < html.length, "it is smaller than the readable build ("
          + min.length + " < " + html.length + ")");
     }
