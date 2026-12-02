@@ -46,6 +46,7 @@ win666: $(BUILD)/Windows666.exe
 $(BUILD)/Windows666.exe: src/win666_main.cpp src/win666/player.h src/win666.rc src/win666.manifest \
                          src/win666/show.h src/win666/step.h src/win666/sfx.h \
                          src/win666/runner.h src/win666/softrender.h src/win666/warn.h
+	@mkdir -p $(BUILD)
 	$(RC) src/win666.rc -O coff -o $(BUILD)/win666.res
 	$(CXX) $(CXXFLAGS) -Wl,--subsystem,windows src/win666_main.cpp $(BUILD)/win666.res \
 	       -o $@ $(LDLIBS)

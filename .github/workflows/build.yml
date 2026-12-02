@@ -266,7 +266,7 @@ jobs:
 
       - name: build Windows 666 on its own
         run: |
-          make win666
+          make win666 2>&1 | tee build-win666.log
           python3 tools/check_win666_exe.py build/Windows666.exe
           # the asInvoker edition must carry the payload and no disk code; the
           # check above reads the image, not the sources
