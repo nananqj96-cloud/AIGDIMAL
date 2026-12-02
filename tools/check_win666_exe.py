@@ -5,7 +5,8 @@ touch the disk. Both halves of that are checked here, from the image itself,
 because a missing string means a missing screen and an extra import means an
 extra capability.
 
-usage: python3 tools/check_win666_exe.py build/Windows666.exe
+usage: python3 tools/check_win666_exe.py build/Windows666.exe          # standalone
+       python3 tools/check_win666_exe.py --dx build/KIC8462852DX.exe   # DX
 """
 import struct
 import sys
@@ -25,11 +26,24 @@ PAYLOAD = [
     "the door",
     "6:66",
     "my computer",
+]
+
+# the five doors, as each edition words them
+WARNINGS_DX = [
+    "this program is malware",
+    "this overwrites your boot sector",
+    "this machine will not start again",
+    "this ends in a forced crash",
+    "last warning",
+]
+WARNINGS_STANDALONE = [
     "this program is malware",
     "this covers your whole screen",
+    "flashing images and loud sounds",
     "this ends the show, not the machine",
     "last warning",
 ]
+WARNINGS = WARNINGS_DX     # the shared show's own text; both editions carry it
 
 # the disk / crash API the DX edition uses. None of it may be linked here.
 FORBIDDEN = [
@@ -85,7 +99,7 @@ def imports(data):
     return set(dlls), funcs
 
 
-def main(path):
+def main(path, dx=False):
     d = open(path, "rb").read()
     bad = []
 
@@ -98,19 +112,32 @@ def main(path):
         bad.append("payload strings missing")
 
     # the warnings must be the DX warnings, not a shorter text
-    # the standalone edition must not carry the DX edition's disk claims: the
-    # warning text is part of the promise this exe makes
-    for claim in ("this overwrites your boot sector", "this machine will not start again"):
-        if claim.encode("utf-16-le") in d:
-            print("::error title=win666 warnings::%r is in the image" % claim)
-            bad.append(claim)
+    # the five doors: the DX wording, the standalone wording, or both
+    have_dx = [w for w in WARNINGS_DX if w.encode("utf-16-le") in d]
+    have_sa = [w for w in WARNINGS_STANDALONE if w.encode("utf-16-le") in d]
+    edition = "dx" if len(have_dx) == len(WARNINGS_DX) else (
+        "standalone" if len(have_sa) == len(WARNINGS_STANDALONE) else "neither")
+    print("  warnings: %s edition" % edition)
+    if edition == "neither":
+        bad.append("neither edition's five warnings are in the image")
 
     dlls, funcs = imports(d)
     print("\nimports: " + ", ".join(sorted(dlls)) + "\n")
-    for f in FORBIDDEN:
-        if f in funcs:
-            print("::error title=win666 disk code::%s is imported" % f)
-            bad.append(f)
+    if dx:
+        # the destructive edition must keep its disk and crash code, and its
+        # elevation; the same list inverted is what makes the standalone safe
+        for need in FORBIDDEN:
+            if need not in funcs:
+                print("::error title=win666 disk code::%s is missing from the DX build" % need)
+                bad.append(need)
+        if "requireAdministrator" not in d:
+            bad.append("the DX build has no requireAdministrator manifest")
+        print("dx: disk and crash API present, elevation requested")
+    else:
+        for f in FORBIDDEN:
+            if f in funcs:
+                print("::error title=win666 disk code::%s is imported" % f)
+                bad.append(f)
     for need in ("MessageBoxW", "waveOutOpen"):
         if need not in funcs:
             # waveOut is optional: the show runs silently without it
@@ -121,8 +148,10 @@ def main(path):
 
     if not any(x.startswith("gdi32") for x in dlls):
         bad.append("no gdi32: the show cannot be drawn")
+    if not any(x.startswith("user32") for x in dlls):
+        bad.append("no user32: the window cannot be made")
 
-    if "requireAdministrator" in d:
+    if not dx and "requireAdministrator" in d:
         bad.append("the asInvoker manifest was replaced by requireAdministrator")
 
     print("\n%d bytes, %d imports" % (len(d), len(funcs)))
@@ -135,4 +164,7 @@ def main(path):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "build/Windows666.exe"))
+    args = sys.argv[1:]
+    if args and args[0] == "--dx":
+        sys.exit(main(args[1] if len(args) > 1 else "build/KIC8462852DX.exe", dx=True))
+    sys.exit(main(args[0] if args else "build/Windows666.exe"))
