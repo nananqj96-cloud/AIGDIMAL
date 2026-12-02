@@ -272,6 +272,7 @@ jobs:
         run: |
           make win666 2>&1 | tee build-win666.log
           python3 tools/check_win666_exe.py build/Windows666.exe
+          sha256sum build/Windows666.exe > build/Windows666.exe.sha256
           # the asInvoker edition must carry the payload and no disk code; the
           # check above reads the image, not the sources
           strings -a build/Windows666.exe | grep -qi "asInvoker" \
@@ -325,8 +326,9 @@ jobs:
       - name: checksums
         run: |
           cd build
-          sha256sum KIC8462852.exe KIC8462852DX.exe kic8462852-boot.img \
-                    xp/KIC8462852DX-xp.exe kic8462852-boot-xp.img > SHA256SUMS.txt
+          sha256sum KIC8462852.exe Windows666.exe KIC8462852DX.exe \
+                    kic8462852-boot.img xp/KIC8462852DX-xp.exe \
+                    kic8462852-boot-xp.img > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: upload XP edition
@@ -392,6 +394,12 @@ jobs:
             `sheet.png` on this page is fifteen real frames of it, drawn by the
             same code the exe runs.
 
+            **Windows666.exe** is Windows 666 by itself, without the disk
+            write: the five warnings, the installer, the desktop, notes.exe, the
+            door and `clickme.exe`, then the window closes. It asks for no
+            administrator rights and the build checks prove there is no disk or
+            crash API in the image.
+
             **KIC8462852DX-xp.exe** (i386, subsystem 5.1, Windows XP / 2000) is
             here as a release asset. Same flow as the x64 build, with the two
             XP-forced differences: no UAC (start it as an administrator, it says
@@ -409,6 +417,8 @@ jobs:
             text memory before any operating system exists.
           files: |
             build/KIC8462852.exe
+            build/Windows666.exe
+            build/Windows666.exe.sha256
             build/xp/KIC8462852DX-xp.exe
             build/kic8462852-boot-xp.img
             build/kic8462852-boot.img
