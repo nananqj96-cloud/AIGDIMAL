@@ -36,8 +36,16 @@ jobs:
 
       - name: build the show and its artwork
         run: |
+          # make's own output is not readable from the Arena sandbox, so a
+          # failure is re-reported as an annotation, one line each
           python3 tools/assets.py
-          make win666
+          make win666 > build-win666.log 2>&1 || {
+            tail -40 build-win666.log | while IFS= read -r line; do
+              echo "::error title=win666 build::$line"
+            done
+            exit 1
+          }
+          tail -5 build-win666.log
 
       - name: check it is the show, and only the show
         run: make check-win666

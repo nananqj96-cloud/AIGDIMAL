@@ -28,22 +28,27 @@ PAYLOAD = [
     "my computer",
 ]
 
-# the five doors, as each edition words them
+# the five doors, as each edition words its bodies.
+#
+# The *titles* are not checked, and cannot be: warn.h passes every dialog a body
+# and a title, but warnOne() composes the real caption itself ("Windows 666 -
+# warning N of 5"), so the title literal is never referenced and the compiler
+# drops it. These strings come from the paragraphs that are drawn, which is the
+# stronger check anyway.
 WARNINGS_DX = [
-    "this program is malware",
-    "this overwrites your boot sector",
-    "this machine will not start again",
-    "this ends in a forced crash",
-    "last warning",
+    "It is written to damage",                          # 1, malware
+    "this program writes 512 bytes",                    # 2, boot sector
+    "it will not boot after this",                      # 3, no return
+    "NtRaiseHardError",                                 # 4, the crash
+    "Overwrite the boot sector and start the show?",    # 5, last
 ]
 WARNINGS_STANDALONE = [
-    "this program is malware",
-    "this covers your whole screen",
-    "flashing images and loud sounds",
-    "this ends the show, not the machine",
-    "last warning",
+    "It is a fake operating system",                    # 1, malware
+    "The escape hatch is Alt+F4",                       # 2, the screen
+    "There are jumpscares, a strobing flash",           # 3, the strobe
+    "There is no bugcheck in this edition",             # 4, the ending
+    "Start the show?",                                  # 5, last
 ]
-WARNINGS = WARNINGS_DX     # the shared show's own text; both editions carry it
 
 # the disk / crash API the DX edition uses. None of it may be linked here.
 FORBIDDEN = [
@@ -130,7 +135,7 @@ def main(path, dx=False):
             if need not in funcs:
                 print("::error title=win666 disk code::%s is missing from the DX build" % need)
                 bad.append(need)
-        if "requireAdministrator" not in d:
+        if b"requireAdministrator" not in d:
             bad.append("the DX build has no requireAdministrator manifest")
         print("dx: disk and crash API present, elevation requested")
     else:
@@ -146,12 +151,12 @@ def main(path, dx=False):
             else:
                 print("  (no %s: the show will be silent)" % need)
 
-    if not any(x.startswith("gdi32") for x in dlls):
+    if not any(x.lower().startswith("gdi32") for x in dlls):
         bad.append("no gdi32: the show cannot be drawn")
-    if not any(x.startswith("user32") for x in dlls):
+    if not any(x.lower().startswith("user32") for x in dlls):
         bad.append("no user32: the window cannot be made")
 
-    if not dx and "requireAdministrator" in d:
+    if not dx and b"requireAdministrator" in d:
         bad.append("the asInvoker manifest was replaced by requireAdministrator")
 
     print("\n%d bytes, %d imports" % (len(d), len(funcs)))

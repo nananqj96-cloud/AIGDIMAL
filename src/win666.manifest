@@ -3,8 +3,8 @@
   <assemblyIdentity type="win32" name="Windows666" version="3.0.0.0"
                     processorArchitecture="amd64"/>
   <!-- This is the edition that does not touch the machine, so it asks for
-       what any other programme asks for. The DX edition keeps the
-       requireAdministrator manifest, because it writes to the disk. -->
+       what any other programme asks for. The destructive DX edition has its
+       own manifest, and its own image is checked for that request. -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
